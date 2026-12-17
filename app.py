@@ -154,41 +154,56 @@ def get_soilgrids_profile(lat, lon):
     except Exception as e:
         return None, False, str(e)
 
-def get_weather_outlook(lat, lon):
-    """Fetches recent 7-day forecast from Open-Meteo and estimates a 4–5 month seasonal outlook."""
+@st.cache_data(ttl=3600)
+def _fetch_open_meteo(lat, lon):
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
-        "latitude": round(lat, 4),
-        "longitude": round(lon, 4),
+        "latitude": round(lat, 3),
+        "longitude": round(lon, 3),
         "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
         "current": "relative_humidity_2m",
         "timezone": "auto",
         "forecast_days": 7,
     }
-    headers = {"User-Agent": "SmartCropAdvisor/1.0"}
-    last_err = ""
-    for attempt in range(2):
+    res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=10)
+    res.raise_for_status()
+    data = res.json()
+    tmax = np.mean(data["daily"]["temperature_2m_max"])
+    tmin = np.mean(data["daily"]["temperature_2m_min"])
+    avg_temp = (tmax + tmin) / 2
+    humidity = data.get("current", {}).get("relative_humidity_2m", 68)
+    weekly_rain = np.sum(data["daily"]["precipitation_sum"])
+    return float(avg_temp), float(humidity), float(weekly_rain)
+
+@st.cache_data(ttl=3600)
+def _fetch_wttr(lat, lon):
+    url = f"https://wttr.in/{round(lat, 3)},{round(lon, 3)}?format=j1"
+    res = requests.get(url, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=10)
+    res.raise_for_status()
+    data = res.json()
+    current = data["current_condition"][0]
+    avg_temp = float(current["temp_C"])
+    humidity = float(current["humidity"])
+    weekly_rain = sum(float(h.get("precipMM", 0)) for day in data.get("weather", [])[:3] for h in day.get("hourly", [])) * (7 / 3)
+    return avg_temp, humidity, weekly_rain
+
+def get_weather_outlook(lat, lon):
+    """Tries Open-Meteo first, falls back to wttr.in, then seasonal defaults."""
+    month = datetime.now().month
+    def scale_rain(weekly_rain):
+        if month in [6, 7, 8, 9]:
+            return max(180.0, weekly_rain * 10)
+        elif month in [10, 11, 12, 1, 2]:
+            return max(55.0, weekly_rain * 6)
+        return max(110.0, weekly_rain * 8)
+
+    for fetcher in (_fetch_open_meteo, _fetch_wttr):
         try:
-            res = requests.get(url, params=params, headers=headers, timeout=15)
-            res.raise_for_status()
-            data = res.json()
-            tmax = np.mean(data["daily"]["temperature_2m_max"])
-            tmin = np.mean(data["daily"]["temperature_2m_min"])
-            avg_temp = (tmax + tmin) / 2
-            humidity = data.get("current", {}).get("relative_humidity_2m", 68)
-            weekly_rain = np.sum(data["daily"]["precipitation_sum"])
-            month = datetime.now().month
-            if month in [6, 7, 8, 9]:
-                est_rainfall = max(180.0, weekly_rain * 10)
-            elif month in [10, 11, 12, 1, 2]:
-                est_rainfall = max(55.0, weekly_rain * 6)
-            else:
-                est_rainfall = max(110.0, weekly_rain * 8)
-            return round(avg_temp, 1), round(humidity, 1), round(est_rainfall, 1), True, ""
+            avg_temp, humidity, weekly_rain = fetcher(lat, lon)
+            return round(avg_temp, 1), round(humidity, 1), round(scale_rain(weekly_rain), 1), True, ""
         except Exception as e:
             last_err = str(e)
     return 25.0, 68.0, 120.0, False, last_err
-
 def explain_crop(crop, user_vals):
     """Generate plain-language reasons why a crop is suitable or risky."""
     ideal = crop_profiles.get(crop, {})
