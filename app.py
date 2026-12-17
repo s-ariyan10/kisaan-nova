@@ -94,7 +94,6 @@ def classify_soil_texture(clay, sand, silt):
         return "Silt Loam"
     return "Loamy (Balanced)"
 
-@st.cache_data(ttl=86400)
 def get_soilgrids_profile(lat, lon):
     """Fetches topsoil (0–5 cm) properties from ISRIC SoilGrids REST API."""
     try:
@@ -113,7 +112,8 @@ def get_soilgrids_profile(lat, lon):
             ("depth", "0-5cm"),
             ("value", "mean"),
         ]
-        res = requests.get(url, params=params, timeout=10)
+        headers = {"User-Agent": "SmartCropAdvisor/1.0"}
+        res = requests.get(url, params=params, headers=headers, timeout=12)
         res.raise_for_status()
         layers = res.json().get("properties", {}).get("layers", [])
 
@@ -125,9 +125,8 @@ def get_soilgrids_profile(lat, lon):
                 raw[name] = val
 
         if not raw:
-            return None, False
+            return None, False, "No soil layers returned for this point"
 
-        # Unit conversions per ISRIC SoilGrids documentation
         ph = round(raw["phh2o"] / 10.0, 1) if "phh2o" in raw else None
         n_g_kg = round(raw["nitrogen"] / 100.0, 2) if "nitrogen" in raw else None
         soc_g_kg = round(raw["soc"] / 10.0, 1) if "soc" in raw else None
@@ -137,7 +136,6 @@ def get_soilgrids_profile(lat, lon):
         cec = round(raw["cec"] / 10.0, 1) if "cec" in raw else None
         bulk_density = round(raw["bdod"] / 100.0, 2) if "bdod" in raw else None
 
-        # Map SoilGrids nitrogen (g/kg) roughly into the dataset's N scale (~20–140)
         est_n_index = int(np.clip(n_g_kg * 35, 20, 140)) if n_g_kg is not None else None
 
         profile = {
@@ -152,11 +150,10 @@ def get_soilgrids_profile(lat, lon):
             "bulk_density": bulk_density,
             "texture": classify_soil_texture(clay_pct, sand_pct, silt_pct),
         }
-        return profile, True
-    except Exception:
-        return None, False
+        return profile, True, ""
+    except Exception as e:
+        return None, False, str(e)
 
-@st.cache_data(ttl=1800)
 def get_weather_outlook(lat, lon):
     """Fetches recent 7-day forecast from Open-Meteo and estimates a 4–5 month seasonal outlook."""
     url = "https://api.open-meteo.com/v1/forecast"
@@ -168,9 +165,11 @@ def get_weather_outlook(lat, lon):
         "timezone": "auto",
         "forecast_days": 7,
     }
+    headers = {"User-Agent": "SmartCropAdvisor/1.0"}
+    last_err = ""
     for attempt in range(2):
         try:
-            res = requests.get(url, params=params, timeout=15)
+            res = requests.get(url, params=params, headers=headers, timeout=15)
             res.raise_for_status()
             data = res.json()
             tmax = np.mean(data["daily"]["temperature_2m_max"])
@@ -185,10 +184,10 @@ def get_weather_outlook(lat, lon):
                 est_rainfall = max(55.0, weekly_rain * 6)
             else:
                 est_rainfall = max(110.0, weekly_rain * 8)
-            return round(avg_temp, 1), round(humidity, 1), round(est_rainfall, 1), True
-        except Exception:
-            if attempt == 1:
-                return 25.0, 68.0, 120.0, False
+            return round(avg_temp, 1), round(humidity, 1), round(est_rainfall, 1), True, ""
+        except Exception as e:
+            last_err = str(e)
+    return 25.0, 68.0, 120.0, False, last_err
 
 def explain_crop(crop, user_vals):
     """Generate plain-language reasons why a crop is suitable or risky."""
@@ -286,7 +285,7 @@ with st.sidebar:
     region = st.selectbox("Fallback Regional Soil Zone", list(REGIONAL_SOIL.keys()))
     soil = REGIONAL_SOIL[region]
 
-    sg_data, sg_ok = get_soilgrids_profile(lat, lon)
+    sg_data, sg_ok, sg_err = get_soilgrids_profile(lat, lon)
     if sg_ok and sg_data["ph"] is not None:
         st.success(f"SoilGrids Satellite Data Loaded — **{sg_data['texture']}**")
         st.caption(
@@ -296,7 +295,7 @@ with st.sidebar:
         default_ph = float(sg_data["ph"])
         soil_n = sg_data["est_n_index"] if sg_data["est_n_index"] is not None else soil["N"]
     else:
-        st.caption("Using regional baseline (SoilGrids API unavailable).")
+        st.caption(f"Using regional baseline (SoilGrids API unavailable: {sg_err}).")
         default_ph = float(soil["ph"])
         soil_n = soil["N"]
 
@@ -306,7 +305,7 @@ with st.sidebar:
 
 if run_btn:
     with st.spinner("Fetching weather outlook, SoilGrids data, and analyzing crops..."):
-        avg_temp, humidity, est_rainfall, api_ok = get_weather_outlook(lat, lon)
+        avg_temp, humidity, est_rainfall, api_ok, api_err = get_weather_outlook(lat, lon)
         user_vals = {
             "N": soil_n,
             "P": soil["P"],
@@ -349,7 +348,7 @@ if run_btn:
     if api_ok:
         st.caption("Weather source: Open-Meteo API | Soil baseline: ISRIC SoilGrids | Market prices: AGMARKNET averages")
     else:
-        st.warning("Could not reach Open-Meteo live API; using seasonal regional defaults.")
+        st.warning(f"Could not reach Open-Meteo live API ({api_err}); using seasonal regional defaults.")
 
     st.divider()
     st.subheader("🏆 Top 6 Recommended Crops (Ranked by Suitability & Profit)")
