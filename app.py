@@ -57,6 +57,252 @@ CROP_ECONOMICS = {
     "coffee": {"cost": 38000, "yield": 6, "price": 18000},
 }
 
+# Typical growth duration, best season, and concise farming guide
+CROP_GUIDE = {
+    "rice": {
+        "duration": "110–140 days",
+        "season": "Kharif (Jun–Jul) / Boro (Nov–Dec)",
+        "steps": [
+            "Puddle the field thoroughly and level it for uniform water depth.",
+            "Transplant 20–25 day old seedlings at 20×15 cm spacing.",
+            "Keep 2–5 cm standing water during active vegetative growth; drain 10–14 days before harvest.",
+            "Apply nitrogen in 3 split doses (basal, active tillering, panicle initiation).",
+            "Harvest when ~80–85% of grains turn golden yellow.",
+        ],
+    },
+    "maize": {
+        "duration": "90–115 days",
+        "season": "Kharif (Jun–Jul) / Rabi (Oct–Nov)",
+        "steps": [
+            "Plough deep and incorporate well-rotted FYM before sowing.",
+            "Sow seeds on ridges at 60×20 cm spacing for good drainage.",
+            "Irrigate at critical stages: knee-high, tasseling, and grain filling.",
+            "Earth up rows around 30 days after sowing to prevent lodging.",
+            "Harvest when husks dry and kernels reach hard-dough stage.",
+        ],
+    },
+    "chickpea": {
+        "duration": "95–120 days",
+        "season": "Rabi (Oct–Nov)",
+        "steps": [
+            "Prepare a cloddy yet firm seedbed; avoid waterlogged soils.",
+            "Treat seeds with Rhizobium + Trichoderma before sowing at 30×10 cm spacing.",
+            "Usually needs 1–2 light irrigations (branching and pod filling).",
+            "Monitor closely for pod borer during flowering and podding.",
+            "Harvest when leaves turn yellow and pods rattle dry.",
+        ],
+    },
+    "kidneybeans": {
+        "duration": "90–110 days",
+        "season": "Rabi / Cool Hills",
+        "steps": [
+            "Ensure well-drained loamy soil; add compost during land prep.",
+            "Sow seeds 4–5 cm deep at 45×15 cm spacing.",
+            "Give light, regular irrigation—avoid standing water near stems.",
+            "Stake climbing varieties and keep rows weed-free for the first 40 days.",
+            "Harvest dry pods before they shatter in the field.",
+        ],
+    },
+    "pigeonpeas": {
+        "duration": "150–180 days",
+        "season": "Kharif (Jun–Jul)",
+        "steps": [
+            "Deep plough once before monsoon and form raised beds or ridges.",
+            "Sow at 60–90 cm row spacing; ideal for intercropping with short pulses.",
+            "Provide drainage during heavy rains; irrigate at flowering if dry.",
+            "Watch for wilt and pod borer during pod development.",
+            "Harvest when ~75–80% of pods turn brown and dry.",
+        ],
+    },
+    "mothbeans": {
+        "duration": "70–90 days",
+        "season": "Kharif (Jun–Jul)",
+        "steps": [
+            "Prepare light sandy or loamy soil with minimal tillage.",
+            "Sow at 30–45 cm row spacing with the onset of monsoon.",
+            "Very drought-tolerant; usually rainfed—avoid over-irrigation.",
+            "Do one hand weeding 25 days after sowing.",
+            "Harvest when pods turn brown and crisp.",
+        ],
+    },
+    "mungbean": {
+        "duration": "60–75 days",
+        "season": "Summer (Mar–Apr) / Kharif (Jun–Jul)",
+        "steps": [
+            "Use fine tilth soil and treat seeds with Rhizobium culture.",
+            "Sow at 30×10 cm spacing; keep soil moist for even germination.",
+            "Apply 2–3 light irrigations for summer crop (flowering & pod filling).",
+            "Control sucking pests early to prevent yellow mosaic virus.",
+            "Pick mature black pods in 2–3 rounds to avoid shattering.",
+        ],
+    },
+    "blackgram": {
+        "duration": "70–90 days",
+        "season": "Kharif / Summer",
+        "steps": [
+            "Ensure good surface drainage; plough twice and level.",
+            "Sow treated seeds at 30×10 cm spacing.",
+            "Weed within 20–25 days; avoid waterlogging at any stage.",
+            "Give protective irrigation at flowering if rainfall pauses.",
+            "Harvest when ~80% of pods turn black.",
+        ],
+    },
+    "lentil": {
+        "duration": "110–130 days",
+        "season": "Rabi (Oct–Nov)",
+        "steps": [
+            "Conserve residual soil moisture with shallow ploughing and planking.",
+            "Sow at 25–30 cm row spacing in cool weather.",
+            "Apply 1–2 light irrigations (pre-flowering and pod development).",
+            "Keep weeds under control during the first 45 days.",
+            "Harvest early in the morning when pods turn golden-brown.",
+        ],
+    },
+    "pomegranate": {
+        "duration": "150–180 days (per fruiting cycle; perennial)",
+        "season": "Year-round (Ambe/Mrig/Hasta Bahar)",
+        "steps": [
+            "Dig 60×60×60 cm pits and fill with topsoil + well-rotted FYM.",
+            "Use drip irrigation to maintain steady moisture without wetting trunks.",
+            "Prune water shoots regularly and thin excess fruits for better size.",
+            "Apply balanced NPK and micronutrients (Boron, Zinc) via fertigation.",
+            "Harvest when fruits develop deep color and give a metallic sound when tapped.",
+        ],
+    },
+    "banana": {
+        "duration": "11–13 months",
+        "season": "Year-round (best: Jun–Jul / Feb–Mar)",
+        "steps": [
+            "Select disease-free tissue-culture suckers and plant in 45×45×45 cm pits.",
+            "Keep soil consistently moist with drip irrigation; ensure fast drainage.",
+            "Remove unwanted side suckers (desuckering) to focus energy on the main bunch.",
+            "Prop heavy bunches with bamboo poles to prevent wind damage.",
+            "Harvest when fingers fill out, lose sharp angles, and turn light green.",
+        ],
+    },
+    "mango": {
+        "duration": "100–120 days (fruit set to harvest; perennial)",
+        "season": "Summer harvest (Apr–Jul)",
+        "steps": [
+            "Plant grafted saplings at 8×8 m or 10×10 m spacing in sunny, well-drained soil.",
+            "Apply organic manure and NPK after harvest each year.",
+            "Restrict irrigation during flower induction; resume lightly after fruit set.",
+            "Protect blossoms from powdery mildew and hoppers.",
+            "Harvest when fruits show shoulders rising above the stalk and slight color change.",
+        ],
+    },
+    "grapes": {
+        "duration": "120–140 days (pruning to harvest; perennial)",
+        "season": "Rabi / Dry Winter-Spring",
+        "steps": [
+            "Install trellis/bower support in well-drained sandy loam soil.",
+            "Follow timed pruning (foundation & fruit pruning) to regulate yield.",
+            "Use drip irrigation and withhold water briefly before harvest for sweetness.",
+            "Monitor closely for downy and powdery mildew during humid spells.",
+            "Harvest whole bunches when berries reach desired Brix (sweetness).",
+        ],
+    },
+    "watermelon": {
+        "duration": "80–100 days",
+        "season": "Summer (Jan–Mar)",
+        "steps": [
+            "Prepare raised beds or furrows with rich organic compost.",
+            "Sow seeds on bed edges at 2–2.5 m row spacing; mulch to retain moisture.",
+            "Irrigate regularly during vine growth and fruiting; reduce near maturity.",
+            "Encourage bee pollination during morning hours for better fruit set.",
+            "Harvest when the tendril near the fruit dries and the underside turns creamy yellow.",
+        ],
+    },
+    "muskmelon": {
+        "duration": "75–95 days",
+        "season": "Summer (Feb–Mar)",
+        "steps": [
+            "Use sandy loam soil with good drainage and basal FYM.",
+            "Sow seeds on raised beds; avoid overhead watering on leaves.",
+            "Keep vines healthy and reduce irrigation 7–10 days before harvest for higher sweetness.",
+            "Watch for fruit flies and powdery mildew.",
+            "Harvest at 'full-slip' stage when the fruit separates easily from the stem.",
+        ],
+    },
+    "apple": {
+        "duration": "150–180 days (bloom to harvest; perennial)",
+        "season": "Temperate Hills (harvest Aug–Oct)",
+        "steps": [
+            "Ensure adequate winter chilling hours and well-drained hillside soil.",
+            "Train and prune trees annually to allow sunlight inside the canopy.",
+            "Mulch basins to conserve moisture and suppress weeds.",
+            "Manage scab and mites with timely preventative sprays.",
+            "Harvest when seeds turn brown and skin develops varietal color.",
+        ],
+    },
+    "orange": {
+        "duration": "240–270 days (per fruiting cycle; perennial)",
+        "season": "Winter / Spring harvest",
+        "steps": [
+            "Plant budded grafts in well-drained, slightly acidic to neutral soil.",
+            "Keep tree basins weed-free and avoid waterlogging around the trunk.",
+            "Supply micronutrients (Zinc, Magnesium, Iron) along with balanced NPK.",
+            "Prune dead twigs after harvest and control citrus leaf miner.",
+            "Harvest when fruit skin turns uniformly bright and juice sweetness peaks.",
+        ],
+    },
+    "papaya": {
+        "duration": "9–11 months (planting to first harvest)",
+        "season": "Year-round (avoid peak frost/flood)",
+        "steps": [
+            "Plant healthy seedlings on raised beds—papaya is highly sensitive to waterlogging.",
+            "Maintain 2×2 m spacing and apply balanced NPK in frequent light doses.",
+            "Irrigate via drip or ring basin without touching the main stem.",
+            "Watch for papaya ring spot virus and control aphid vectors early.",
+            "Harvest when streaks of yellow appear on the green skin.",
+        ],
+    },
+    "coconut": {
+        "duration": "11–12 months (per bunch; perennial)",
+        "season": "Year-round",
+        "steps": [
+            "Plant quality seedlings in 1×1×1 m pits filled with compost and sand.",
+            "Maintain palm basins with organic mulch and steady moisture.",
+            "Apply NPK and salt/boron supplements twice a year.",
+            "Monitor crowns regularly for rhinoceros beetle and red palm weevil.",
+            "Harvest mature nuts (11–12 months old) for copra or tender nuts at ~7 months.",
+        ],
+    },
+    "cotton": {
+        "duration": "150–180 days",
+        "season": "Kharif (May–Jun)",
+        "steps": [
+            "Deep plough in summer to expose pupae and add basal FYM.",
+            "Sow on ridges at 90×60 cm (or hybrid-recommended) spacing.",
+            "Avoid waterlogging; irrigate at squaring, flowering, and boll development.",
+            "Monitor closely for bollworms and whitefly using pheromone traps.",
+            "Pick clean, dry open bolls in 3–4 rounds.",
+        ],
+    },
+    "jute": {
+        "duration": "100–120 days",
+        "season": "Pre-Kharif (Mar–May)",
+        "steps": [
+            "Prepare fine, moist seedbed; sow in lines at 25–30 cm spacing.",
+            "Thin crowded plants around 20–25 days after sowing for uniform fiber.",
+            "Provide light irrigation if early summer rains are delayed.",
+            "Harvest at the small-pod stage for best fiber quality and strength.",
+            "Ret bundles in clean, slow-moving water for 12–20 days, then strip and dry.",
+        ],
+    },
+    "coffee": {
+        "duration": "240–270 days (berry maturation; perennial)",
+        "season": "Hill Plantations (harvest Nov–Feb)",
+        "steps": [
+            "Grow under partial shade trees on well-drained hill slopes.",
+            "Maintain soil pH around 6.0–6.5 with lime/compost as needed.",
+            "Prune bushes after harvest to encourage fresh bearing wood.",
+            "Ensure timely blossom and backing showers (or sprinkler irrigation).",
+            "Pick only fully ripe red cherries for highest grade.",
+        ],
+    },
+}
+
 def geocode_city(city_name):
     url = "https://geocoding-api.open-meteo.com/v1/search"
     res = requests.get(url, params={"name": city_name, "count": 1, "language": "en", "format": "json"}, timeout=8)
@@ -309,7 +555,7 @@ with st.sidebar:
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
 
     if loc_mode == "🗺️ Pick Location on Map":
-        st.caption("Click **Open Smooth Interactive Map** in the main area, drag under the pin, enter the live coordinates shown on the pill, and press **Confirm This Location**.")
+        st.caption("Click **Open Smooth Interactive Map**, search or drag under the pin, copy the live coordinates from the pill, and press **Confirm This Location**.")
         if "map_lat" not in st.session_state:
             st.session_state.map_lat = 22.44
             st.session_state.map_lon = 88.43
@@ -379,6 +625,9 @@ with st.sidebar:
 if loc_mode == "🗺️ Pick Location on Map":
     if "show_map" not in st.session_state:
         st.session_state.show_map = False
+    if "map_lat" not in st.session_state:
+        st.session_state.map_lat = 22.44
+        st.session_state.map_lon = 88.43
 
     c_open, c_close = st.columns([2, 1])
     with c_open:
@@ -394,8 +643,11 @@ if loc_mode == "🗺️ Pick Location on Map":
             st.rerun()
 
     if st.session_state.show_map:
-        st.subheader("🗺️ Drag the Map Under the Red Pin (Swiggy / Rapido Style)")
-        st.caption("1) Drag/zoom smoothly—the pin stays locked in the center and coordinates update live.  2) Copy the coordinates into the box below and click **Confirm This Location**.")
+        st.subheader("🗺️ Search or Drag Map Under the Red Pin")
+        st.caption(
+            "1) Use the **search bar inside the map** or drag freely—the red pin stays locked in the center. "
+            "2) Click **Copy** or enter the coordinates shown in the dark pill below and click **Confirm This Location**."
+        )
 
         start_lat = st.session_state.map_lat
         start_lon = st.session_state.map_lon
@@ -410,6 +662,38 @@ if loc_mode == "🗺️ Pick Location on Map":
           <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
           <style>
             html, body, #map {{ height: 100%; width: 100%; margin: 0; padding: 0; font-family: sans-serif; }}
+            .search-wrap {{
+              position: absolute;
+              top: 12px;
+              left: 54px;
+              z-index: 1000;
+              display: flex;
+              gap: 6px;
+              background: #fff;
+              padding: 5px;
+              border-radius: 10px;
+              box-shadow: 0 3px 12px rgba(0,0,0,0.28);
+            }}
+            .search-wrap input {{
+              border: 1px solid #d1d5db;
+              border-radius: 6px;
+              padding: 6px 10px;
+              font-size: 13px;
+              width: 190px;
+              outline: none;
+              color: #111;
+            }}
+            .search-wrap button {{
+              background: #16a34a;
+              color: #fff;
+              border: none;
+              border-radius: 6px;
+              padding: 6px 12px;
+              font-size: 13px;
+              font-weight: 600;
+              cursor: pointer;
+            }}
+            .search-wrap button:hover {{ background: #15803d; }}
             .center-pin {{
               position: absolute;
               top: 50%;
@@ -426,21 +710,40 @@ if loc_mode == "🗺️ Pick Location on Map":
               left: 50%;
               transform: translateX(-50%);
               z-index: 1000;
-              background: rgba(17, 24, 39, 0.9);
+              background: rgba(17, 24, 39, 0.92);
               color: #fff;
-              padding: 8px 16px;
+              padding: 8px 14px;
               border-radius: 999px;
               font-size: 14px;
               font-weight: 600;
               box-shadow: 0 4px 12px rgba(0,0,0,0.3);
               white-space: nowrap;
+              display: flex;
+              align-items: center;
+              gap: 10px;
+            }}
+            .copy-btn {{
+              background: #2563eb;
+              color: #fff;
+              border: none;
+              border-radius: 999px;
+              padding: 4px 10px;
+              font-size: 12px;
+              cursor: pointer;
             }}
           </style>
         </head>
         <body>
+          <div class="search-wrap">
+            <input type="text" id="searchInput" placeholder="Search village, town, city..." />
+            <button onclick="searchPlace()">Go</button>
+          </div>
           <div id="map"></div>
           <div class="center-pin">📍</div>
-          <div class="coord-box" id="coords">{start_lat:.5f}, {start_lon:.5f}</div>
+          <div class="coord-box">
+            <span id="coords">{start_lat:.5f}, {start_lon:.5f}</span>
+            <button class="copy-btn" onclick="copyCoords()">Copy</button>
+          </div>
           <script>
             var map = L.map('map', {{ zoomControl: true }}).setView([{start_lat}, {start_lon}], 15);
             var hybrid = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={{x}}&y={{y}}&z={{z}}', {{
@@ -457,6 +760,36 @@ if loc_mode == "🗺️ Pick Location on Map":
             }}
             map.on('move', updateCoords);
             map.on('zoom', updateCoords);
+
+            function copyCoords() {{
+              var text = document.getElementById('coords').innerText;
+              navigator.clipboard.writeText(text);
+              var btn = document.querySelector('.copy-btn');
+              btn.innerText = 'Copied!';
+              setTimeout(function() {{ btn.innerText = 'Copy'; }}, 1500);
+            }}
+
+            async function searchPlace() {{
+              var q = document.getElementById('searchInput').value.trim();
+              if (!q) return;
+              try {{
+                var res = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=1&language=en&format=json');
+                var data = await res.json();
+                if (data.results && data.results.length > 0) {{
+                  var r = data.results[0];
+                  map.setView([r.latitude, r.longitude], 14);
+                  updateCoords();
+                }} else {{
+                  alert('Place not found. Try a nearby town or district name.');
+                }}
+              }} catch (e) {{
+                alert('Search error. Please try again.');
+              }}
+            }}
+
+            document.getElementById('searchInput').addEventListener('keydown', function(e) {{
+              if (e.key === 'Enter') searchPlace();
+            }});
           </script>
         </body>
         </html>
@@ -465,15 +798,15 @@ if loc_mode == "🗺️ Pick Location on Map":
 
         col_lat, col_lon, col_btn = st.columns([1.2, 1.2, 1.2])
         with col_lat:
-            new_lat = st.number_input("Latitude (from pill above)", value=float(start_lat), format="%.5f")
+            new_lat = st.number_input("Latitude", value=float(start_lat), format="%.5f", key="confirm_lat_input")
         with col_lon:
-            new_lon = st.number_input("Longitude (from pill above)", value=float(start_lon), format="%.5f")
+            new_lon = st.number_input("Longitude", value=float(start_lon), format="%.5f", key="confirm_lon_input")
         with col_btn:
             st.write("")
             st.write("")
             if st.button("✅ Confirm This Location", type="primary", use_container_width=True):
-                st.session_state.map_lat = new_lat
-                st.session_state.map_lon = new_lon
+                st.session_state.map_lat = float(new_lat)
+                st.session_state.map_lon = float(new_lon)
                 st.session_state.show_map = False
                 st.rerun()
 
@@ -528,11 +861,13 @@ if run_btn:
     st.subheader("🏆 Top 6 Recommended Crops (Ranked by Suitability & Profit)")
 
     rows = []
+    chart_rows = []
     top_crops = ranked_idx[:6]
     for rank, idx in enumerate(top_crops, start=1):
         crop = classes[idx]
         suit_score = probs[idx] * 100
         econ = CROP_ECONOMICS.get(crop, {"cost": 15000, "yield": 15, "price": 3000})
+        guide = CROP_GUIDE.get(crop, {"duration": "90–120 days", "season": "Regional seasonal", "steps": []})
         total_cost = econ["cost"] * acres
         total_rev = econ["yield"] * econ["price"] * acres
         net_profit = total_rev - total_cost
@@ -544,17 +879,30 @@ if run_btn:
             "Rank": rank,
             "Crop": crop.title(),
             "Match Score (%)": round(suit_score, 1),
+            "Duration": guide["duration"],
             "Risk Level": risk_level,
             "Est. Investment (₹)": round(total_cost),
             "Est. Revenue (₹)": round(total_rev),
             "Est. Net Profit (₹)": round(net_profit),
         })
 
-        with st.expander(f"#{rank}  {crop.title()}  —  Est. Net Profit: ₹{net_profit:,.0f}  |  Risk: {risk_level}", expanded=(rank <= 2)):
-            m1, m2, m3 = st.columns(3)
+        chart_rows.append({
+            "Crop": crop.title(),
+            "Est. Investment (₹)": round(total_cost),
+            "Est. Revenue (₹)": round(total_rev),
+            "Est. Net Profit (₹)": round(net_profit),
+        })
+
+        with st.expander(
+            f"#{rank}  {crop.title()}  —  Est. Net Profit: ₹{net_profit:,.0f}  |  {guide['duration']}  |  Risk: {risk_level}",
+            expanded=(rank <= 2),
+        ):
+            m1, m2, m3, m4 = st.columns(4)
             m1.metric("Est. Investment", f"₹{total_cost:,.0f}")
             m2.metric("Est. Market Revenue", f"₹{total_rev:,.0f}")
             m3.metric("Est. Net Profit", f"₹{net_profit:,.0f}")
+            m4.metric("Growth Cycle", guide["duration"])
+            st.caption(f"🗓️ **Best Season:** {guide['season']}")
 
             st.markdown("**✅ Why it's suitable:**")
             for r in suit_reasons:
@@ -567,10 +915,20 @@ if run_btn:
             else:
                 st.success("No major climate or soil mismatches detected for this crop.")
 
+            if guide["steps"]:
+                st.markdown("**📋 Step-by-Step Farming Guide:**")
+                for i, step in enumerate(guide["steps"], start=1):
+                    st.write(f"{i}. {step}")
+
+    st.divider()
+    st.subheader("📈 Profit vs. Cost Comparison (Top 6 Crops)")
+    chart_df = pd.DataFrame(chart_rows).set_index("Crop")
+    st.bar_chart(chart_df, height=340)
+
     st.divider()
     st.subheader("🔍 Compare All Top Recommendations")
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
-    st.info("Note: Market prices, yields, and soil baselines are approximate estimates for decision support. Always check your local mandi (AGMARKNET) and local agricultural officer before final sowing.")
+    st.info("Note: Market prices, yields, growth durations, and soil baselines are approximate estimates for decision support. Always check your local mandi (AGMARKNET) and local agricultural officer before final sowing.")
 else:
     st.info("👈 Set your **Location**, **Land Area**, and **Soil Profile** on the left sidebar, then click **Analyze My Farmland**.")
