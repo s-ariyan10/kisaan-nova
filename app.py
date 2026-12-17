@@ -5,6 +5,8 @@ import requests
 from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
 from streamlit_js_eval import get_geolocation
+import folium
+from streamlit_folium import st_folium
 
 st.set_page_config(page_title="Smart Crop Advisor", page_icon="🌱", layout="wide")
 
@@ -204,6 +206,7 @@ def get_weather_outlook(lat, lon):
         except Exception as e:
             last_err = str(e)
     return 25.0, 68.0, 120.0, False, last_err
+
 def explain_crop(crop, user_vals):
     """Generate plain-language reasons why a crop is suitable or risky."""
     ideal = crop_profiles.get(crop, {})
@@ -257,12 +260,26 @@ with st.sidebar:
     st.header("1. Your Farmland")
     loc_mode = st.radio(
         "How do you want to set location?",
-        ["📍 Use My Exact GPS Location", "🔍 Search City / District", "🧭 Enter GPS Coordinates"],
+        [
+            "🗺️ Pick Location on Map",
+            "📍 Use My Exact GPS Location",
+            "🔍 Search City / District",
+            "🧭 Enter GPS Coordinates",
+        ],
     )
 
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
 
-    if loc_mode == "📍 Use My Exact GPS Location":
+    if loc_mode == "🗺️ Pick Location on Map":
+        st.caption("Click directly on your farmland on the map in the main area to drop a pin.")
+        if "map_lat" not in st.session_state:
+            st.session_state.map_lat = 22.44
+            st.session_state.map_lon = 88.43
+        lat = st.session_state.map_lat
+        lon = st.session_state.map_lon
+        loc_label = reverse_geocode(lat, lon)
+        st.success(f"Pinned Location:\n{loc_label}\n({lat:.4f}, {lon:.4f})")
+    elif loc_mode == "📍 Use My Exact GPS Location":
         st.caption("Click Allow when your browser asks for location permission (works best on mobile or Chrome).")
         loc_data = get_geolocation()
         if loc_data and "coords" in loc_data:
@@ -271,7 +288,7 @@ with st.sidebar:
             loc_label = reverse_geocode(lat, lon)
             st.success(f"Exact Location Found:\n{loc_label}\n({lat:.4f}, {lon:.4f})")
         else:
-            st.info("Waiting for GPS permission... If blocked, switch to 'Search City / District'.")
+            st.info("Waiting for GPS permission... If blocked, try 'Pick Location on Map'.")
     elif loc_mode == "🔍 Search City / District":
         city_input = st.text_input("Enter town, district, or city", value="Kolkata")
         if city_input:
@@ -318,6 +335,28 @@ with st.sidebar:
 
     run_btn = st.button("Analyze My Farmland", type="primary", use_container_width=True)
 
+if loc_mode == "🗺️ Pick Location on Map":
+    st.subheader("🗺️ Tap or Click Your Farmland on the Map")
+    st.caption("Zoom in and click anywhere on the map to move the pin. SoilGrids and Weather will update for that spot.")
+
+    m = folium.Map(location=[lat, lon], zoom_start=11)
+    folium.Marker(
+        [lat, lon],
+        popup=loc_label,
+        tooltip="Selected Farmland",
+        icon=folium.Icon(color="green", icon="leaf"),
+    ).add_to(m)
+
+    map_data = st_folium(m, height=380, use_container_width=True)
+
+    if map_data and map_data.get("last_clicked"):
+        clicked_lat = map_data["last_clicked"]["lat"]
+        clicked_lon = map_data["last_clicked"]["lng"]
+        if abs(clicked_lat - st.session_state.map_lat) > 0.0001 or abs(clicked_lon - st.session_state.map_lon) > 0.0001:
+            st.session_state.map_lat = clicked_lat
+            st.session_state.map_lon = clicked_lon
+            st.rerun()
+
 if run_btn:
     with st.spinner("Fetching weather outlook, SoilGrids data, and analyzing crops..."):
         avg_temp, humidity, est_rainfall, api_ok, api_err = get_weather_outlook(lat, lon)
@@ -361,9 +400,9 @@ if run_btn:
         )
 
     if api_ok:
-        st.caption("Weather source: Open-Meteo API | Soil baseline: ISRIC SoilGrids | Market prices: AGMARKNET averages")
+        st.caption("Weather source: Open-Meteo / wttr.in live API | Soil baseline: ISRIC SoilGrids | Market prices: AGMARKNET averages")
     else:
-        st.warning(f"Could not reach Open-Meteo live API ({api_err}); using seasonal regional defaults.")
+        st.warning(f"Could not reach live weather API ({api_err}); using seasonal regional defaults.")
 
     st.divider()
     st.subheader("🏆 Top 6 Recommended Crops (Ranked by Suitability & Profit)")
