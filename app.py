@@ -4,6 +4,7 @@ import pandas as pd
 import requests
 from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
+from streamlit_js_eval import get_geolocation
 
 st.set_page_config(page_title="Smart Crop Advisor", page_icon="🌱", layout="wide")
 
