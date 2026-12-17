@@ -14,13 +14,13 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# Clean, mobile-friendly CSS
+# Clean, mobile-friendly CSS (fixed top padding so Streamlit header never crops top widgets)
 st.markdown(
     """
     <style>
-      .block-container { padding-top: 1.4rem; padding-bottom: 2rem; max-width: 1180px; }
+      .block-container { padding-top: 4rem; padding-bottom: 2rem; max-width: 1180px; }
       @media (max-width: 768px) {
-        .block-container { padding-left: 0.9rem; padding-right: 0.9rem; padding-top: 1rem; }
+        .block-container { padding-left: 0.9rem; padding-right: 0.9rem; padding-top: 3.8rem; }
         div[data-testid="stMetric"] { padding: 8px 10px; border-radius: 10px; background: rgba(128,128,128,0.08); }
       }
       div[data-testid="stMetric"] {
