@@ -70,18 +70,14 @@ def geocode_city(city_name):
     return None, None, None
 
 @st.cache_data(ttl=86400)
-def reverse_geocode(lat, lon):
+def _fetch_reverse_geocode(lat, lon):
+    # 1. Try BigDataCloud
     try:
         url = "https://api.bigdatacloud.net/data/reverse-geocode-client"
-        params = {
-            "latitude": round(lat, 5),
-            "longitude": round(lon, 5),
-            "localityLanguage": "en",
-        }
-        res = requests.get(url, params=params, timeout=8)
+        params = {"latitude": lat, "longitude": lon, "localityLanguage": "en"}
+        res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=6)
         res.raise_for_status()
         data = res.json()
-
         locality = data.get("locality") or data.get("city") or ""
         subdivision = data.get("principalSubdivision") or ""
         district = ""
@@ -89,12 +85,39 @@ def reverse_geocode(lat, lon):
             if item.get("adminLevel") == 5 or "district" in item.get("description", "").lower():
                 district = item.get("name", "")
                 break
+        parts = list(dict.fromkeys([p for p in [locality, district, subdivision] if p]))
+        if parts:
+            return ", ".join(parts)
+    except Exception:
+        pass
 
-        parts = []
-        for p in [locality, district, subdivision]:
-            if p and p not in parts:
-                parts.append(p)
-        return ", ".join(parts) if parts else f"GPS ({lat:.4f}, {lon:.4f})"
+    # 2. Fallback to OpenStreetMap Nominatim
+    url = "https://nominatim.openstreetmap.org/reverse"
+    params = {"lat": lat, "lon": lon, "format": "json", "zoom": 18, "addressdetails": 1}
+    res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=8)
+    res.raise_for_status()
+    addr = res.json().get("address", {})
+    place = (
+        addr.get("locality")
+        or addr.get("quarter")
+        or addr.get("neighbourhood")
+        or addr.get("suburb")
+        or addr.get("hamlet")
+        or addr.get("village")
+        or addr.get("town")
+        or addr.get("city")
+        or addr.get("county")
+    )
+    district = addr.get("state_district") or ""
+    state = addr.get("state", "")
+    parts = list(dict.fromkeys([p for p in [place, district, state] if p]))
+    if parts:
+        return ", ".join(parts)
+    raise ValueError("No locality found")
+
+def reverse_geocode(lat, lon):
+    try:
+        return _fetch_reverse_geocode(round(lat, 4), round(lon, 4))
     except Exception:
         return f"GPS ({lat:.4f}, {lon:.4f})"
 
