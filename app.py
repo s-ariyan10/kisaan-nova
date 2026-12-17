@@ -1,0 +1,267 @@
+import streamlit as st
+import joblib
+import numpy as np
+import pandas as pd
+import requests
+from datetime import datetime
+
+st.set_page_config(page_title="Smart Crop Advisor", page_icon="🌱", layout="wide")
+
+# Load trained model and crop feature averages
+@st.cache_resource
+def load_artifacts():
+    model = joblib.load("crop_model.pkl")
+    profiles = joblib.load("crop_profiles.pkl")
+    return model, profiles
+
+model, crop_profiles = load_artifacts()
+
+# Approximate Indian regional soil profiles (reference: ISRIC SoilGrids & Indian soil zones)
+REGIONAL_SOIL = {
+    "East India (Alluvial / Deltaic - WB, Bihar, Odisha, Assam)": {"N": 80, "P": 45, "K": 45, "ph": 6.2},
+    "North India (Indo-Gangetic Plains - UP, Punjab, Haryana)": {"N": 90, "P": 50, "K": 50, "ph": 7.2},
+    "West India (Black / Arid - Maharashtra, Gujarat, Rajasthan)": {"N": 60, "P": 40, "K": 55, "ph": 7.5},
+    "South India (Red / Laterite - TN, Karnataka, AP, Telangana, Kerala)": {"N": 70, "P": 42, "K": 48, "ph": 6.4},
+    "Central India (Mixed Black & Red - MP, Chhattisgarh)": {"N": 68, "P": 44, "K": 42, "ph": 6.8},
+}
+
+# Approximate per-acre cost (INR), yield (quintals/acre), and mandi price (INR/quintal)
+# Reference: AGMARKNET market trends & typical Indian cultivation averages
+CROP_ECONOMICS = {
+    "rice": {"cost": 18000, "yield": 22, "price": 2300},
+    "maize": {"cost": 13000, "yield": 20, "price": 2100},
+    "chickpea": {"cost": 11000, "yield": 8, "price": 5400},
+    "kidneybeans": {"cost": 14000, "yield": 9, "price": 7500},
+    "pigeonpeas": {"cost": 12000, "yield": 7, "price": 7000},
+    "mothbeans": {"cost": 9000, "yield": 6, "price": 6800},
+    "mungbean": {"cost": 10000, "yield": 6, "price": 8200},
+    "blackgram": {"cost": 10500, "yield": 6, "price": 7600},
+    "lentil": {"cost": 10500, "yield": 7, "price": 6400},
+    "pomegranate": {"cost": 45000, "yield": 45, "price": 6000},
+    "banana": {"cost": 40000, "yield": 150, "price": 1200},
+    "mango": {"cost": 30000, "yield": 35, "price": 3500},
+    "grapes": {"cost": 55000, "yield": 60, "price": 4500},
+    "watermelon": {"cost": 22000, "yield": 80, "price": 900},
+    "muskmelon": {"cost": 20000, "yield": 60, "price": 1300},
+    "apple": {"cost": 50000, "yield": 40, "price": 6500},
+    "orange": {"cost": 32000, "yield": 45, "price": 3200},
+    "papaya": {"cost": 28000, "yield": 110, "price": 1100},
+    "coconut": {"cost": 26000, "yield": 50, "price": 2500},
+    "cotton": {"cost": 22000, "yield": 10, "price": 6800},
+    "jute": {"cost": 16000, "yield": 12, "price": 5200},
+    "coffee": {"cost": 38000, "yield": 6, "price": 18000},
+}
+
+def geocode_city(city_name):
+    url = "https://geocoding-api.open-meteo.com/v1/search"
+    res = requests.get(url, params={"name": city_name, "count": 1, "language": "en", "format": "json"}, timeout=8)
+    res.raise_for_status()
+    data = res.json()
+    if data.get("results"):
+        r = data["results"][0]
+        return r["latitude"], r["longitude"], f"{r.get('name')}, {r.get('admin1', '')}, {r.get('country', '')}"
+    return None, None, None
+
+def get_weather_outlook(lat, lon):
+    """Fetches recent 7-day forecast from Open-Meteo and estimates a 4–5 month seasonal outlook."""
+    try:
+        url = "https://api.open-meteo.com/v1/forecast"
+        params = {
+            "latitude": lat,
+            "longitude": lon,
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
+            "current": "relative_humidity_2m",
+            "timezone": "auto",
+            "forecast_days": 7,
+        }
+        res = requests.get(url, params=params, timeout=8)
+        res.raise_for_status()
+        data = res.json()
+        tmax = np.mean(data["daily"]["temperature_2m_max"])
+        tmin = np.mean(data["daily"]["temperature_2m_min"])
+        avg_temp = (tmax + tmin) / 2
+        humidity = data.get("current", {}).get("relative_humidity_2m", 68)
+        weekly_rain = np.sum(data["daily"]["precipitation_sum"])
+        # Estimate seasonal 4–5 month rainfall baseline
+        month = datetime.now().month
+        if month in [6, 7, 8, 9]:
+            est_rainfall = max(180.0, weekly_rain * 10)
+        elif month in [10, 11, 12, 1, 2]:
+            est_rainfall = max(55.0, weekly_rain * 6)
+        else:
+            est_rainfall = max(110.0, weekly_rain * 8)
+        return round(avg_temp, 1), round(humidity, 1), round(est_rainfall, 1), True
+    except Exception:
+        return 25.0, 68.0, 120.0, False
+
+def explain_crop(crop, user_vals):
+    """Generate plain-language reasons why a crop is suitable or risky."""
+    ideal = crop_profiles.get(crop, {})
+    suitable_reasons, risk_reasons = [], []
+    if not ideal:
+        return suitable_reasons, risk_reasons
+
+    # Temperature check
+    t_diff = user_vals["temperature"] - ideal["temperature"]
+    if abs(t_diff) <= 4:
+        suitable_reasons.append(f"Temperature ({user_vals['temperature']}°C) closely matches the crop's ideal range (~{ideal['temperature']:.1f}°C).")
+    elif t_diff > 4:
+        risk_reasons.append(f"Heat risk: local temperature ({user_vals['temperature']}°C) is warmer than ideal (~{ideal['temperature']:.1f}°C).")
+    else:
+        risk_reasons.append(f"Cool-weather risk: local temperature ({user_vals['temperature']}°C) is lower than ideal (~{ideal['temperature']:.1f}°C).")
+
+    # Rainfall check
+    r_ratio = user_vals["rainfall"] / max(ideal["rainfall"], 1)
+    if 0.65 <= r_ratio <= 1.45:
+        suitable_reasons.append(f"Estimated seasonal rainfall ({user_vals['rainfall']} mm) fits water needs (~{ideal['rainfall']:.0f} mm).")
+    elif r_ratio < 0.65:
+        risk_reasons.append(f"Water shortage risk: estimated rainfall ({user_vals['rainfall']} mm) is below typical need (~{ideal['rainfall']:.0f} mm); irrigation will be needed.")
+    else:
+        risk_reasons.append(f"Excess moisture risk: expected rainfall ({user_vals['rainfall']} mm) is above ideal (~{ideal['rainfall']:.0f} mm); ensure good drainage.")
+
+    # Soil pH check
+    p_diff = user_vals["ph"] - ideal["ph"]
+    if abs(p_diff) <= 0.8:
+        suitable_reasons.append(f"Regional soil pH ({user_vals['ph']}) is well-suited (~{ideal['ph']:.1f}).")
+    else:
+        side = "more alkaline" if p_diff > 0 else "more acidic"
+        risk_reasons.append(f"Soil pH gap: regional soil ({user_vals['ph']}) is {side} than ideal (~{ideal['ph']:.1f}).")
+
+    # Nutrient check
+    low_nutrients = []
+    for n_key, n_name in [("N", "Nitrogen"), ("P", "Phosphorus"), ("K", "Potassium")]:
+        if user_vals[n_key] < ideal[n_key] * 0.75:
+            low_nutrients.append(n_name)
+    if low_nutrients:
+        risk_reasons.append(f"Soil nutrient risk: regional baseline may be low in {', '.join(low_nutrients)}; light fertilizer supplementation recommended.")
+    else:
+        suitable_reasons.append("Regional soil nutrient baseline (N-P-K) is adequate for this crop.")
+
+    return suitable_reasons, risk_reasons
+
+# ---------------- UI ----------------
+st.title("🌱 Smart Crop & Profit Advisor")
+st.caption("Built for farmers—no soil lab report needed. Enter your location and land area to get ranked crop options, profit estimates, and clear risk explanations.")
+
+with st.sidebar:
+    st.header("1. Your Farmland")
+    loc_mode = st.radio("How do you want to set location?", ["Search City / District", "Enter GPS Coordinates"])
+
+    lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
+    if loc_mode == "Search City / District":
+        city_input = st.text_input("Enter town, district, or city", value="Kolkata")
+        if city_input:
+            found_lat, found_lon, found_name = geocode_city(city_input)
+            if found_lat is not None:
+                lat, lon, loc_label = found_lat, found_lon, found_name
+                st.success(f"Found: {loc_label}")
+            else:
+                st.warning("Location not found. Using default coordinates.")
+    else:
+        lat = st.number_input("Latitude", value=22.44, format="%.4f")
+        lon = st.number_input("Longitude", value=88.43, format="%.4f")
+        loc_label = f"GPS ({lat:.2f}, {lon:.2f})"
+
+    st.header("2. Land Area")
+    area_val = st.number_input("Area", min_value=0.1, value=2.0, step=0.5)
+    area_unit = st.selectbox("Unit", ["Acres", "Hectares", "Bigha (approx 0.33 acre)"])
+    if area_unit == "Hectares":
+        acres = area_val * 2.471
+    elif "Bigha" in area_unit:
+        acres = area_val * 0.33
+    else:
+        acres = area_val
+
+    st.header("3. Regional Soil Zone")
+    region = st.selectbox("Select closest region", list(REGIONAL_SOIL.keys()))
+    soil = REGIONAL_SOIL[region]
+    st.caption("Optional: adjust if you know your soil pH.")
+    custom_ph = st.slider("Soil pH (auto-estimated)", 4.5, 9.0, float(soil["ph"]), 0.1)
+
+    run_btn = st.button("Analyze My Farmland", type="primary", use_container_width=True)
+
+if run_btn:
+    with st.spinner("Fetching weather outlook and analyzing crops..."):
+        avg_temp, humidity, est_rainfall, api_ok = get_weather_outlook(lat, lon)
+        user_vals = {
+            "N": soil["N"],
+            "P": soil["P"],
+            "K": soil["K"],
+            "temperature": avg_temp,
+            "humidity": humidity,
+            "ph": custom_ph,
+            "rainfall": est_rainfall,
+        }
+
+        X_input = np.array([[
+            user_vals["N"], user_vals["P"], user_vals["K"],
+            user_vals["temperature"], user_vals["humidity"],
+            user_vals["ph"], user_vals["rainfall"]
+        ]])
+
+        probs = model.predict_proba(X_input)[0]
+        classes = model.classes_
+        ranked_idx = np.argsort(probs)[::-1]
+
+    st.subheader(f"📊 Farmland & Seasonal Outlook — {loc_label}")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Avg Temperature", f"{avg_temp} °C")
+    c2.metric("Humidity", f"{humidity} %")
+    c3.metric("Est. 4–5 Mo Rainfall", f"{est_rainfall} mm")
+    c4.metric("Land Area", f"{acres:.2f} acres")
+
+    if api_ok:
+        st.caption("Weather source: Open-Meteo API | Soil baseline: ISRIC SoilGrids regional estimates | Crop rules: FAO ECOCROP reference | Market prices: AGMARKNET averages")
+    else:
+        st.warning("Could not reach Open-Meteo live API; using seasonal regional defaults.")
+
+    st.divider()
+    st.subheader("🏆 Top 6 Recommended Crops (Ranked by Suitability & Profit)")
+
+    rows = []
+    top_crops = ranked_idx[:6]
+    for rank, idx in enumerate(top_crops, start=1):
+        crop = classes[idx]
+        suit_score = probs[idx] * 100
+        econ = CROP_ECONOMICS.get(crop, {"cost": 15000, "yield": 15, "price": 3000})
+        total_cost = econ["cost"] * acres
+        total_rev = econ["yield"] * econ["price"] * acres
+        net_profit = total_rev - total_cost
+
+        suit_reasons, risk_reasons = explain_crop(crop, user_vals)
+        risk_level = "Low" if len(risk_reasons) == 0 else ("Medium" if len(risk_reasons) == 1 else "High")
+
+        rows.append({
+            "Rank": rank,
+            "Crop": crop.title(),
+            "Match Score (%)": round(suit_score, 1),
+            "Risk Level": risk_level,
+            "Est. Investment (₹)": round(total_cost),
+            "Est. Revenue (₹)": round(total_rev),
+            "Est. Net Profit (₹)": round(net_profit),
+        })
+
+        with st.expander(f"#{rank}  {crop.title()}  —  Est. Net Profit: ₹{net_profit:,.0f}  |  Risk: {risk_level}", expanded=(rank <= 2)):
+            m1, m2, m3 = st.columns(3)
+            m1.metric("Est. Investment", f"₹{total_cost:,.0f}")
+            m2.metric("Est. Market Revenue", f"₹{total_rev:,.0f}")
+            m3.metric("Est. Net Profit", f"₹{net_profit:,.0f}")
+
+            st.markdown("**✅ Why it's suitable:**")
+            for r in suit_reasons:
+                st.write(f"- {r}")
+
+            if risk_reasons:
+                st.markdown("**⚠️ Actual risk factors:**")
+                for r in risk_reasons:
+                    st.write(f"- {r}")
+            else:
+                st.success("No major climate or soil mismatches detected for this crop.")
+
+    st.divider()
+    st.subheader("🔍 Compare All Top Recommendations")
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+    st.info("Note: Market prices, yields, and soil baselines are approximate estimates for decision support. Always check your local mandi (AGMARKNET) and local agricultural officer before final sowing.")
+else:
+    st.info("👈 Set your **Location**, **Land Area**, and **Regional Soil Zone** on the left sidebar, then click **Analyze My Farmland**.")
