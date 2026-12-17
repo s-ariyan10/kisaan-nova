@@ -9,6 +9,147 @@ from streamlit_js_eval import get_geolocation
 
 st.set_page_config(page_title="Smart Crop Advisor", page_icon="🌱", layout="wide")
 
+# Clean, mobile-friendly CSS
+st.markdown(
+    """
+    <style>
+      .block-container { padding-top: 1.4rem; padding-bottom: 2rem; max-width: 1180px; }
+      @media (max-width: 768px) {
+        .block-container { padding-left: 0.9rem; padding-right: 0.9rem; padding-top: 1rem; }
+        div[data-testid="stMetric"] { padding: 8px 10px; border-radius: 10px; background: rgba(128,128,128,0.08); }
+      }
+      div[data-testid="stMetric"] {
+        border: 1px solid rgba(128,128,128,0.18);
+        border-radius: 12px;
+        padding: 10px 14px;
+      }
+      .tip-card {
+        border-left: 4px solid #16a34a;
+        background: rgba(22, 163, 74, 0.07);
+        padding: 12px 16px;
+        border-radius: 8px;
+        margin-bottom: 12px;
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ---------------- TRANSLATIONS ----------------
+LANG_TEXT = {
+    "English": {
+        "title": "🌱 Smart Crop & Profit Advisor",
+        "caption": "Built for farmers—no soil lab report needed. Set your location and land area to get ranked crop options, profit estimates, soil/fertilizer tips, and downloadable reports.",
+        "sec1": "1. Your Farmland",
+        "loc_mode": "How do you want to set location?",
+        "sec2": "2. Land Area",
+        "area": "Area",
+        "unit": "Unit",
+        "sec3": "3. Soil Profile (Auto-Detected)",
+        "region": "Fallback Regional Soil Zone",
+        "ph_slider": "Soil pH (adjust if you have a lab/meter reading)",
+        "analyze_btn": "Analyze My Farmland",
+        "outlook": "Farmland & Seasonal Outlook",
+        "avg_temp": "Avg Temperature",
+        "humidity": "Humidity",
+        "est_rain": "Est. 4–5 Mo Rainfall",
+        "land_area": "Land Area",
+        "soil_title": "Topsoil Profile (ISRIC SoilGrids, 0–5 cm)",
+        "fert_title": "Fertilizer & Soil pH Adjustment Tips",
+        "top6": "Top 6 Recommended Crops (Ranked by Suitability & Profit)",
+        "invest": "Est. Investment",
+        "rev": "Est. Market Revenue",
+        "profit": "Est. Net Profit",
+        "cycle": "Growth Cycle",
+        "season": "Best Season",
+        "why_good": "Why it's suitable:",
+        "risks": "Actual risk factors:",
+        "no_risk": "No major climate or soil mismatches detected for this crop.",
+        "steps": "Step-by-Step Farming Guide:",
+        "chart_title": "Profit vs. Cost Comparison (Top 6 Crops)",
+        "compare_title": "Compare All Top Recommendations",
+        "dl_title": "Download Your Farm Plan",
+        "dl_txt": "Download Full Report (.txt)",
+        "dl_csv": "Download Comparison Table (.csv)",
+        "prompt": "👈 Set your **Location**, **Land Area**, and **Soil Profile** on the left sidebar, then click **Analyze My Farmland**.",
+        "note": "Note: Market prices, yields, growth durations, and soil baselines are approximate estimates for decision support. Always check your local mandi (AGMARKNET) and local agricultural officer before final sowing.",
+    },
+    "বাংলা (Bengali)": {
+        "title": "🌱 স্মার্ট ফসল ও লাভ পরামর্শদাতা",
+        "caption": "কৃষকদের জন্য তৈরি—মাটি পরীক্ষার রিপোর্ট ছাড়াই আপনার অবস্থান ও জমির পরিমাণ দিয়ে সেরা ফসল, লাভের হিসাব ও সার পরামর্শ পান।",
+        "sec1": "১. আপনার জমি",
+        "loc_mode": "কিভাবে অবস্থান নির্বাচন করবেন?",
+        "sec2": "২. জমির পরিমাণ",
+        "area": "পরিমাণ",
+        "unit": "একক",
+        "sec3": "৩. মাটির ধরন (স্বয়ংক্রিয়)",
+        "region": "আঞ্চলিক মাটির জোন (ব্যাকআপ)",
+        "ph_slider": "মাটির pH (রিপোর্ট থাকলে পরিবর্তন করুন)",
+        "analyze_btn": "আমার জমি বিশ্লেষণ করুন",
+        "outlook": "জমি ও মৌসুমি আবহাওয়া",
+        "avg_temp": "গড় তাপমাত্রা",
+        "humidity": "আর্দ্রতা",
+        "est_rain": "আনুমানিক বৃষ্টিপাত (৪–৫ মাস)",
+        "land_area": "জমির পরিমাণ",
+        "soil_title": "মাটির উপরিভাগের তথ্য (SoilGrids, ০–৫ সেমি)",
+        "fert_title": "সার ও মাটির pH সমন্বয় পরামর্শ",
+        "top6": "শীর্ষ ৬টি প্রস্তাবিত ফসল (লাভ ও উপযোগিতা অনুযায়ী)",
+        "invest": "আনুমানিক খরচ",
+        "rev": "আনুমানিক আয়",
+        "profit": "আনুমানিক নিট লাভ",
+        "cycle": "ফলন সময়কাল",
+        "season": "উপযুক্ত মৌসুম",
+        "why_good": "কেন এটি উপযুক্ত:",
+        "risks": "সম্ভাব্য ঝুঁকি:",
+        "no_risk": "এই ফসলের জন্য বড় কোনো আবহাওয়া বা মাটির সমস্যা পাওয়া যায়নি।",
+        "steps": "ধাপে ধাপে চাষ পদ্ধতি:",
+        "chart_title": "খরচ বনাম লাভের তুলনা (শীর্ষ ৬টি ফসল)",
+        "compare_title": "সব প্রস্তাবিত ফসলের তুলনা",
+        "dl_title": "আপনার চাষের রিপোর্ট ডাউনলোড করুন",
+        "dl_txt": "পূর্ণাঙ্গ রিপোর্ট ডাউনলোড (.txt)",
+        "dl_csv": "তুলনামূলক টেবিল ডাউনলোড (.csv)",
+        "prompt": "👈 বাম পাশের সাইডবারে **অবস্থান**, **জমির পরিমাণ** এবং **মাটির তথ্য** দিয়ে **আমার জমি বিশ্লেষণ করুন** বাটনে ক্লিক করুন।",
+        "note": "দ্রষ্টব্য: বাজারদর, ফলন ও মাটির তথ্য আনুমানিক। চূড়ান্ত চাষের আগে স্থানীয় কৃষি অফিসার ও মান্ডির (AGMARKNET) দাম যাচাই করুন।",
+    },
+    "हिन्दी (Hindi)": {
+        "title": "🌱 स्मार्ट फसल और लाभ सलाहकार",
+        "caption": "किसानों के लिए बनाया गया—बिना मिट्टी जांच रिपोर्ट के अपनी लोकेशन और जमीन के आधार पर बेहतरीन फसल, मुनाफे का अनुमान और खाद की सलाह पाएं।",
+        "sec1": "1. आपका खेत",
+        "loc_mode": "लोकेशन कैसे चुनें?",
+        "sec2": "2. जमीन का क्षेत्रफल",
+        "area": "क्षेत्रफल",
+        "unit": "इकाई",
+        "sec3": "3. मिट्टी प्रोफ़ाइल (ऑटो-डिटेक्टेड)",
+        "region": "क्षेत्रीय मिट्टी ज़ोन (बैकअप)",
+        "ph_slider": "मिट्टी का pH (जांच रिपोर्ट हो तो बदलें)",
+        "analyze_btn": "मेरे खेत का विश्लेषण करें",
+        "outlook": "खेत और मौसमी अनुमान",
+        "avg_temp": "औसत तापमान",
+        "humidity": "नमी (Humidity)",
+        "est_rain": "अनुमानित बारिश (4–5 माह)",
+        "land_area": "जमीन का क्षेत्रफल",
+        "soil_title": "ऊपरी मिट्टी प्रोफ़ाइल (SoilGrids, 0–5 सेमी)",
+        "fert_title": "उर्वरक और मिट्टी pH सुधार सलाह",
+        "top6": "शीर्ष 6 अनुशंसित फसलें (उपयुक्तता और लाभ के क्रम में)",
+        "invest": "अनुमानित लागत",
+        "rev": "अनुमानित आय",
+        "profit": "अनुमानित शुद्ध लाभ",
+        "cycle": "फसल अवधि",
+        "season": "उपयुक्त मौसम",
+        "why_good": "यह क्यों उपयुक्त है:",
+        "risks": "संभावित जोखिम:",
+        "no_risk": "इस फसल के लिए कोई बड़ा मौसम या मिट्टी जोखिम नहीं मिला।",
+        "steps": "चरण-दर-चरण खेती गाइड:",
+        "chart_title": "लागत बनाम लाभ तुलना (शीर्ष 6 फसलें)",
+        "compare_title": "सभी शीर्ष फसलों की तुलना",
+        "dl_title": "अपनी खेती रिपोर्ट डाउनलोड करें",
+        "dl_txt": "पूरी रिपोर्ट डाउनलोड करें (.txt)",
+        "dl_csv": "तुलना तालिका डाउनलोड करें (.csv)",
+        "prompt": "👈 बाईं ओर **लोकेशन**, **जमीन का क्षेत्रफल**, और **मिट्टी प्रोफ़ाइल** सेट करें, फिर **मेरे खेत का विश्लेषण करें** पर क्लिक करें।",
+        "note": "नोट: मंडी भाव, उपज और मिट्टी का डेटा अनुमानित हैं। बुवाई से पहले स्थानीय मंडी (AGMARKNET) और कृषि अधिकारी से सलाह अवश्य लें।",
+    },
+}
+
 @st.cache_resource
 def load_artifacts():
     df = pd.read_csv("archive (1).zip")
@@ -21,7 +162,6 @@ def load_artifacts():
 
 model, crop_profiles = load_artifacts()
 
-# Approximate Indian regional soil profiles (reference: ISRIC SoilGrids & Indian soil zones)
 REGIONAL_SOIL = {
     "East India (Alluvial / Deltaic - WB, Bihar, Odisha, Assam)": {"N": 80, "P": 45, "K": 45, "ph": 6.2},
     "North India (Indo-Gangetic Plains - UP, Punjab, Haryana)": {"N": 90, "P": 50, "K": 50, "ph": 7.2},
@@ -30,8 +170,6 @@ REGIONAL_SOIL = {
     "Central India (Mixed Black & Red - MP, Chhattisgarh)": {"N": 68, "P": 44, "K": 42, "ph": 6.8},
 }
 
-# Approximate per-acre cost (INR), yield (quintals/acre), and mandi price (INR/quintal)
-# Reference: AGMARKNET market trends & typical Indian cultivation averages
 CROP_ECONOMICS = {
     "rice": {"cost": 18000, "yield": 22, "price": 2300},
     "maize": {"cost": 13000, "yield": 20, "price": 2100},
@@ -57,7 +195,6 @@ CROP_ECONOMICS = {
     "coffee": {"cost": 38000, "yield": 6, "price": 18000},
 }
 
-# Typical growth duration, best season, and concise farming guide
 CROP_GUIDE = {
     "rice": {
         "duration": "110–140 days",
@@ -315,7 +452,6 @@ def geocode_city(city_name):
 
 @st.cache_data(ttl=86400)
 def _fetch_reverse_geocode(lat, lon):
-    # 1. Try BigDataCloud
     try:
         url = "https://api.bigdatacloud.net/data/reverse-geocode-client"
         params = {"latitude": lat, "longitude": lon, "localityLanguage": "en"}
@@ -335,22 +471,15 @@ def _fetch_reverse_geocode(lat, lon):
     except Exception:
         pass
 
-    # 2. Fallback to OpenStreetMap Nominatim
     url = "https://nominatim.openstreetmap.org/reverse"
     params = {"lat": lat, "lon": lon, "format": "json", "zoom": 18, "addressdetails": 1}
     res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=8)
     res.raise_for_status()
     addr = res.json().get("address", {})
     place = (
-        addr.get("locality")
-        or addr.get("quarter")
-        or addr.get("neighbourhood")
-        or addr.get("suburb")
-        or addr.get("hamlet")
-        or addr.get("village")
-        or addr.get("town")
-        or addr.get("city")
-        or addr.get("county")
+        addr.get("locality") or addr.get("quarter") or addr.get("neighbourhood")
+        or addr.get("suburb") or addr.get("hamlet") or addr.get("village")
+        or addr.get("town") or addr.get("city") or addr.get("county")
     )
     district = addr.get("state_district") or ""
     state = addr.get("state", "")
@@ -366,7 +495,6 @@ def reverse_geocode(lat, lon):
         return f"GPS ({lat:.4f}, {lon:.4f})"
 
 def classify_soil_texture(clay, sand, silt):
-    """Simple USDA-style texture label from SoilGrids % values."""
     if clay >= 40:
         return "Clayey (Heavy)"
     if sand >= 70:
@@ -381,35 +509,23 @@ def classify_soil_texture(clay, sand, silt):
 
 @st.cache_data(ttl=86400)
 def get_soilgrids_profile(lat, lon):
-    """Fetches topsoil (0–5 cm) properties from ISRIC SoilGrids REST API."""
     try:
         url = "https://rest.isric.org/soilgrids/v2.0/properties/query"
         params = [
-            ("lat", round(lat, 4)),
-            ("lon", round(lon, 4)),
-            ("property", "phh2o"),
-            ("property", "nitrogen"),
-            ("property", "soc"),
-            ("property", "clay"),
-            ("property", "sand"),
-            ("property", "silt"),
-            ("property", "cec"),
-            ("property", "bdod"),
-            ("depth", "0-5cm"),
-            ("value", "mean"),
+            ("lat", round(lat, 4)), ("lon", round(lon, 4)),
+            ("property", "phh2o"), ("property", "nitrogen"), ("property", "soc"),
+            ("property", "clay"), ("property", "sand"), ("property", "silt"),
+            ("property", "cec"), ("property", "bdod"),
+            ("depth", "0-5cm"), ("value", "mean"),
         ]
-        headers = {"User-Agent": "SmartCropAdvisor/1.0"}
-        res = requests.get(url, params=params, headers=headers, timeout=12)
+        res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=12)
         res.raise_for_status()
         layers = res.json().get("properties", {}).get("layers", [])
-
         raw = {}
         for layer in layers:
-            name = layer["name"]
             val = layer["depths"][0]["values"].get("mean")
             if val is not None:
-                raw[name] = val
-
+                raw[layer["name"]] = val
         if not raw:
             return None, False, "No soil layers returned for this point"
 
@@ -421,22 +537,14 @@ def get_soilgrids_profile(lat, lon):
         silt_pct = round(raw["silt"] / 10.0, 1) if "silt" in raw else 0.0
         cec = round(raw["cec"] / 10.0, 1) if "cec" in raw else None
         bulk_density = round(raw["bdod"] / 100.0, 2) if "bdod" in raw else None
-
         est_n_index = int(np.clip(n_g_kg * 35, 20, 140)) if n_g_kg is not None else None
 
-        profile = {
-            "ph": ph,
-            "n_g_kg": n_g_kg,
-            "est_n_index": est_n_index,
-            "soc_g_kg": soc_g_kg,
-            "clay_pct": clay_pct,
-            "sand_pct": sand_pct,
-            "silt_pct": silt_pct,
-            "cec": cec,
-            "bulk_density": bulk_density,
+        return {
+            "ph": ph, "n_g_kg": n_g_kg, "est_n_index": est_n_index,
+            "soc_g_kg": soc_g_kg, "clay_pct": clay_pct, "sand_pct": sand_pct,
+            "silt_pct": silt_pct, "cec": cec, "bulk_density": bulk_density,
             "texture": classify_soil_texture(clay_pct, sand_pct, silt_pct),
-        }
-        return profile, True, ""
+        }, True, ""
     except Exception as e:
         return None, False, str(e)
 
@@ -444,19 +552,14 @@ def get_soilgrids_profile(lat, lon):
 def _fetch_open_meteo(lat, lon):
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
-        "latitude": round(lat, 3),
-        "longitude": round(lon, 3),
+        "latitude": round(lat, 3), "longitude": round(lon, 3),
         "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
-        "current": "relative_humidity_2m",
-        "timezone": "auto",
-        "forecast_days": 7,
+        "current": "relative_humidity_2m", "timezone": "auto", "forecast_days": 7,
     }
     res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=10)
     res.raise_for_status()
     data = res.json()
-    tmax = np.mean(data["daily"]["temperature_2m_max"])
-    tmin = np.mean(data["daily"]["temperature_2m_min"])
-    avg_temp = (tmax + tmin) / 2
+    avg_temp = (np.mean(data["daily"]["temperature_2m_max"]) + np.mean(data["daily"]["temperature_2m_min"])) / 2
     humidity = data.get("current", {}).get("relative_humidity_2m", 68)
     weekly_rain = np.sum(data["daily"]["precipitation_sum"])
     return float(avg_temp), float(humidity), float(weekly_rain)
@@ -468,13 +571,10 @@ def _fetch_wttr(lat, lon):
     res.raise_for_status()
     data = res.json()
     current = data["current_condition"][0]
-    avg_temp = float(current["temp_C"])
-    humidity = float(current["humidity"])
     weekly_rain = sum(float(h.get("precipMM", 0)) for day in data.get("weather", [])[:3] for h in day.get("hourly", [])) * (7 / 3)
-    return avg_temp, humidity, weekly_rain
+    return float(current["temp_C"]), float(current["humidity"]), weekly_rain
 
 def get_weather_outlook(lat, lon):
-    """Tries Open-Meteo first, falls back to wttr.in, then seasonal defaults."""
     month = datetime.now().month
     def scale_rain(weekly_rain):
         if month in [6, 7, 8, 9]:
@@ -491,14 +591,31 @@ def get_weather_outlook(lat, lon):
             last_err = str(e)
     return 25.0, 68.0, 120.0, False, last_err
 
+def get_soil_adjustment_tips(ph, n_val, p_val, k_val, soc_val=None):
+    tips = []
+    if ph < 5.8:
+        tips.append(f"**Soil is acidic (pH {ph}):** Consider applying agricultural lime (dolomite or limestone) ~2–4 weeks before sowing to raise pH toward 6.2–6.8.")
+    elif ph > 7.6:
+        tips.append(f"**Soil is alkaline (pH {ph}):** Consider adding gypsum and well-rotted FYM/compost to help lower pH and unlock micronutrients like zinc and iron.")
+    else:
+        tips.append(f"**Soil pH is balanced (pH {ph}):** Good range for most nutrient uptake; maintain with regular organic compost.")
+
+    if n_val < 65:
+        tips.append(f"**Nitrogen (N ≈ {n_val}):** Baseline looks low. Use split urea applications or incorporate green manure / compost before sowing.")
+    if p_val < 40:
+        tips.append(f"**Phosphorus (P ≈ {p_val}):** Moderate-low baseline. Apply basal DAP or Single Super Phosphate (SSP) near the root zone.")
+    if k_val < 40:
+        tips.append(f"**Potassium (K ≈ {k_val}):** Moderate-low baseline. Add Muriate of Potash (MOP) to support stem strength and grain/fruit filling.")
+    if soc_val is not None and soc_val < 12:
+        tips.append(f"**Organic Carbon ({soc_val} g/kg):** On the lower side. Adding 2–4 tonnes/acre of FYM, vermicompost, or crop-residue mulch improves water retention.")
+    return tips
+
 def explain_crop(crop, user_vals):
-    """Generate plain-language reasons why a crop is suitable or risky."""
     ideal = crop_profiles.get(crop, {})
     suitable_reasons, risk_reasons = [], []
     if not ideal:
         return suitable_reasons, risk_reasons
 
-    # Temperature check
     t_diff = user_vals["temperature"] - ideal["temperature"]
     if abs(t_diff) <= 4:
         suitable_reasons.append(f"Temperature ({user_vals['temperature']}°C) closely matches the crop's ideal range (~{ideal['temperature']:.1f}°C).")
@@ -507,7 +624,6 @@ def explain_crop(crop, user_vals):
     else:
         risk_reasons.append(f"Cool-weather risk: local temperature ({user_vals['temperature']}°C) is lower than ideal (~{ideal['temperature']:.1f}°C).")
 
-    # Rainfall check
     r_ratio = user_vals["rainfall"] / max(ideal["rainfall"], 1)
     if 0.65 <= r_ratio <= 1.45:
         suitable_reasons.append(f"Estimated seasonal rainfall ({user_vals['rainfall']} mm) fits water needs (~{ideal['rainfall']:.0f} mm).")
@@ -516,7 +632,6 @@ def explain_crop(crop, user_vals):
     else:
         risk_reasons.append(f"Excess moisture risk: expected rainfall ({user_vals['rainfall']} mm) is above ideal (~{ideal['rainfall']:.0f} mm); ensure good drainage.")
 
-    # Soil pH check
     p_diff = user_vals["ph"] - ideal["ph"]
     if abs(p_diff) <= 0.8:
         suitable_reasons.append(f"Soil pH ({user_vals['ph']}) is well-suited (~{ideal['ph']:.1f}).")
@@ -524,7 +639,6 @@ def explain_crop(crop, user_vals):
         side = "more alkaline" if p_diff > 0 else "more acidic"
         risk_reasons.append(f"Soil pH gap: soil ({user_vals['ph']}) is {side} than ideal (~{ideal['ph']:.1f}).")
 
-    # Nutrient check
     low_nutrients = []
     for n_key, n_name in [("N", "Nitrogen"), ("P", "Phosphorus"), ("K", "Potassium")]:
         if user_vals[n_key] < ideal[n_key] * 0.75:
@@ -536,14 +650,41 @@ def explain_crop(crop, user_vals):
 
     return suitable_reasons, risk_reasons
 
-# ---------------- UI ----------------
-st.title("🌱 Smart Crop & Profit Advisor")
-st.caption("Built for farmers—no soil lab report needed. Enter your location and land area to get ranked crop options, profit estimates, and clear risk explanations.")
+def build_text_report(loc_label, lat, lon, acres, avg_temp, humidity, est_rainfall, custom_ph, soil_tips, rows):
+    lines = [
+        "SMART CROP & PROFIT ADVISOR - FARM SUMMARY REPORT",
+        f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+        "=" * 55,
+        f"Location: {loc_label} ({lat:.4f}, {lon:.4f})",
+        f"Land Area: {acres:.2f} acres",
+        f"Weather Outlook: {avg_temp}°C avg | {humidity}% humidity | ~{est_rainfall} mm rainfall (4-5 mo)",
+        f"Soil pH: {custom_ph}",
+        "",
+        "SOIL & FERTILIZER TIPS:",
+    ]
+    for tip in soil_tips:
+        lines.append("- " + tip.replace("**", ""))
+    lines.extend(["", "TOP 6 RECOMMENDED CROPS:"])
+    for r in rows:
+        lines.append(
+            f"#{r['Rank']} {r['Crop']} | Match: {r['Match Score (%)']}% | {r['Duration']} | "
+            f"Risk: {r['Risk Level']} | Cost: Rs.{r['Est. Investment (₹)']:,} | "
+            f"Revenue: Rs.{r['Est. Revenue (₹)']:,} | Net Profit: Rs.{r['Est. Net Profit (₹)']:,}"
+        )
+    lines.extend([
+        "",
+        "Disclaimer: Estimates are for decision support only. Check local mandi (AGMARKNET) prices and consult your local agricultural officer before final sowing.",
+    ])
+    return "\n".join(lines)
 
+# ---------------- UI ----------------
 with st.sidebar:
-    st.header("1. Your Farmland")
+    lang = st.selectbox("🌐 Language / ভাষা / भाषा", list(LANG_TEXT.keys()))
+    T = LANG_TEXT[lang]
+
+    st.header(T["sec1"])
     loc_mode = st.radio(
-        "How do you want to set location?",
+        T["loc_mode"],
         [
             "🗺️ Pick Location on Map",
             "📍 Use My Exact GPS Location",
@@ -555,7 +696,7 @@ with st.sidebar:
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
 
     if loc_mode == "🗺️ Pick Location on Map":
-        st.caption("Click **Open Smooth Interactive Map**, search or drag under the pin, copy the live coordinates from the pill, and press **Confirm This Location**.")
+        st.caption("Open the map, search or drag under the red pin, copy the coordinates, and press **Confirm This Location**.")
         if "map_lat" not in st.session_state:
             st.session_state.map_lat = 22.44
             st.session_state.map_lon = 88.43
@@ -567,7 +708,7 @@ with st.sidebar:
             loc_label = custom_name.strip()
         st.success(f"Confirmed Location:\n{loc_label}\n({lat:.4f}, {lon:.4f})")
     elif loc_mode == "📍 Use My Exact GPS Location":
-        st.caption("Click Allow when your browser asks for location permission (works best on mobile or Chrome).")
+        st.caption("Click Allow when your browser asks for location permission.")
         loc_data = get_geolocation()
         if loc_data and "coords" in loc_data:
             lat = loc_data["coords"]["latitude"]
@@ -590,9 +731,9 @@ with st.sidebar:
         lon = st.number_input("Longitude", value=88.43, format="%.4f")
         loc_label = reverse_geocode(lat, lon)
 
-    st.header("2. Land Area")
-    area_val = st.number_input("Area", min_value=0.1, value=2.0, step=0.5)
-    area_unit = st.selectbox("Unit", ["Acres", "Hectares", "Bigha (approx 0.33 acre)"])
+    st.header(T["sec2"])
+    area_val = st.number_input(T["area"], min_value=0.1, value=2.0, step=0.5)
+    area_unit = st.selectbox(T["unit"], ["Acres", "Hectares", "Bigha (approx 0.33 acre)"])
     if area_unit == "Hectares":
         acres = area_val * 2.471
     elif "Bigha" in area_unit:
@@ -600,8 +741,8 @@ with st.sidebar:
     else:
         acres = area_val
 
-    st.header("3. Soil Profile (Auto-Detected)")
-    region = st.selectbox("Fallback Regional Soil Zone", list(REGIONAL_SOIL.keys()))
+    st.header(T["sec3"])
+    region = st.selectbox(T["region"], list(REGIONAL_SOIL.keys()))
     soil = REGIONAL_SOIL[region]
 
     sg_data, sg_ok, sg_err = get_soilgrids_profile(lat, lon)
@@ -618,9 +759,11 @@ with st.sidebar:
         default_ph = float(soil["ph"])
         soil_n = soil["N"]
 
-    custom_ph = st.slider("Soil pH (adjust if you have a lab/meter reading)", 4.5, 9.0, default_ph, 0.1)
+    custom_ph = st.slider(T["ph_slider"], 4.5, 9.0, default_ph, 0.1)
+    run_btn = st.button(T["analyze_btn"], type="primary", use_container_width=True)
 
-    run_btn = st.button("Analyze My Farmland", type="primary", use_container_width=True)
+st.title(T["title"])
+st.caption(T["caption"])
 
 if loc_mode == "🗺️ Pick Location on Map":
     if "show_map" not in st.session_state:
@@ -663,101 +806,48 @@ if loc_mode == "🗺️ Pick Location on Map":
           <style>
             html, body, #map {{ height: 100%; width: 100%; margin: 0; padding: 0; font-family: sans-serif; }}
             .search-container {{
-              position: absolute;
-              top: 12px;
-              left: 54px;
-              z-index: 1000;
-              width: 265px;
+              position: absolute; top: 12px; left: 54px; z-index: 1000; width: 265px;
             }}
             .search-wrap {{
-              display: flex;
-              gap: 6px;
-              background: #fff;
-              padding: 5px;
-              border-radius: 10px;
-              box-shadow: 0 3px 12px rgba(0,0,0,0.28);
+              display: flex; gap: 6px; background: #fff; padding: 5px;
+              border-radius: 10px; box-shadow: 0 3px 12px rgba(0,0,0,0.28);
             }}
             .search-wrap input {{
-              border: 1px solid #d1d5db;
-              border-radius: 6px;
-              padding: 6px 10px;
-              font-size: 13px;
-              flex: 1;
-              min-width: 0;
-              outline: none;
-              color: #111;
+              border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 10px;
+              font-size: 13px; flex: 1; min-width: 0; outline: none; color: #111;
             }}
             .search-wrap button {{
-              background: #16a34a;
-              color: #fff;
-              border: none;
-              border-radius: 6px;
-              padding: 6px 12px;
-              font-size: 13px;
-              font-weight: 600;
-              cursor: pointer;
+              background: #16a34a; color: #fff; border: none; border-radius: 6px;
+              padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
             }}
             .search-wrap button:hover {{ background: #15803d; }}
             .suggestions {{
-              margin-top: 4px;
-              background: #fff;
-              border-radius: 8px;
-              box-shadow: 0 4px 14px rgba(0,0,0,0.25);
-              max-height: 210px;
-              overflow-y: auto;
-              display: none;
+              margin-top: 4px; background: #fff; border-radius: 8px;
+              box-shadow: 0 4px 14px rgba(0,0,0,0.25); max-height: 210px;
+              overflow-y: auto; display: none;
             }}
             .suggestion-item {{
-              padding: 8px 10px;
-              font-size: 12.5px;
-              color: #111;
-              cursor: pointer;
+              padding: 8px 10px; font-size: 12.5px; color: #111; cursor: pointer;
               border-bottom: 1px solid #f3f4f6;
             }}
             .suggestion-item:last-child {{ border-bottom: none; }}
             .suggestion-item:hover {{ background: #f0fdf4; }}
-            .suggestion-sub {{
-              display: block;
-              font-size: 11px;
-              color: #6b7280;
-              margin-top: 2px;
-            }}
+            .suggestion-sub {{ display: block; font-size: 11px; color: #6b7280; margin-top: 2px; }}
             .center-pin {{
-              position: absolute;
-              top: 50%;
-              left: 50%;
-              transform: translate(-50%, -100%);
-              z-index: 1000;
-              pointer-events: none;
-              font-size: 38px;
+              position: absolute; top: 50%; left: 50%; transform: translate(-50%, -100%);
+              z-index: 1000; pointer-events: none; font-size: 38px;
               filter: drop-shadow(0 3px 4px rgba(0,0,0,0.45));
             }}
             .coord-box {{
-              position: absolute;
-              bottom: 14px;
-              left: 50%;
-              transform: translateX(-50%);
-              z-index: 1000;
-              background: rgba(17, 24, 39, 0.92);
-              color: #fff;
-              padding: 8px 14px;
-              border-radius: 999px;
-              font-size: 14px;
-              font-weight: 600;
-              box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-              white-space: nowrap;
-              display: flex;
-              align-items: center;
-              gap: 10px;
+              position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+              z-index: 1000; background: rgba(17, 24, 39, 0.92); color: #fff;
+              padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
+              box-shadow: 0 4px 12px rgba(0,0,0,0.3); white-space: nowrap;
+              display: flex; align-items: center; gap: 10px;
             }}
             .copy-btn {{
-              background: #2563eb;
-              color: #fff;
-              border: none;
-              border-radius: 999px;
-              padding: 4px 10px;
-              font-size: 12px;
-              cursor: pointer;
+              background: #2563eb; color: #fff; border: none; border-radius: 999px;
+              padding: 4px 10px; font-size: 12px; cursor: pointer;
             }}
           </style>
         </head>
@@ -823,7 +913,7 @@ if loc_mode == "🗺️ Pick Location on Map":
                 if (data.features && data.features.length > 0) {{
                   data.features.forEach(function(f) {{
                     var p = f.properties || {{}};
-                    var coords = f.geometry.coordinates; // [lon, lat]
+                    var coords = f.geometry.coordinates;
                     var title = p.name || p.city || p.county || 'Location';
                     var sub = [p.district, p.county, p.state, p.country].filter(Boolean).join(', ');
                     var div = document.createElement('div');
@@ -851,7 +941,6 @@ if loc_mode == "🗺️ Pick Location on Map":
               if (!q) return;
               suggBox.style.display = 'none';
               try {{
-                // 1. Try Photon first (better for smaller villages)
                 var res = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=1&lang=en');
                 var data = await res.json();
                 if (data.features && data.features.length > 0) {{
@@ -860,7 +949,6 @@ if loc_mode == "🗺️ Pick Location on Map":
                   updateCoords();
                   return;
                 }}
-                // 2. Fallback to Open-Meteo
                 var res2 = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=1&language=en&format=json');
                 var data2 = await res2.json();
                 if (data2.results && data2.results.length > 0) {{
@@ -878,15 +966,12 @@ if loc_mode == "🗺️ Pick Location on Map":
             inputEl.addEventListener('keydown', function(e) {{
               if (e.key === 'Enter') searchPlace();
             }});
-
-            map.on('click', function() {{
-              suggBox.style.display = 'none';
-            }});
+            map.on('click', function() {{ suggBox.style.display = 'none'; }});
           </script>
         </body>
         </html>
         """
-        components.html(map_html, height=460)
+        components.html(map_html, height=440)
 
         col_lat, col_lon, col_btn = st.columns([1.2, 1.2, 1.2])
         with col_lat:
@@ -906,34 +991,28 @@ if run_btn:
     with st.spinner("Fetching weather outlook, SoilGrids data, and analyzing crops..."):
         avg_temp, humidity, est_rainfall, api_ok, api_err = get_weather_outlook(lat, lon)
         user_vals = {
-            "N": soil_n,
-            "P": soil["P"],
-            "K": soil["K"],
-            "temperature": avg_temp,
-            "humidity": humidity,
-            "ph": custom_ph,
-            "rainfall": est_rainfall,
+            "N": soil_n, "P": soil["P"], "K": soil["K"],
+            "temperature": avg_temp, "humidity": humidity,
+            "ph": custom_ph, "rainfall": est_rainfall,
         }
-
         X_input = np.array([[
             user_vals["N"], user_vals["P"], user_vals["K"],
             user_vals["temperature"], user_vals["humidity"],
             user_vals["ph"], user_vals["rainfall"]
         ]])
-
         probs = model.predict_proba(X_input)[0]
         classes = model.classes_
         ranked_idx = np.argsort(probs)[::-1]
 
-    st.subheader(f"📊 Farmland & Seasonal Outlook — {loc_label}")
+    st.subheader(f"📊 {T['outlook']} — {loc_label}")
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Avg Temperature", f"{avg_temp} °C")
-    c2.metric("Humidity", f"{humidity} %")
-    c3.metric("Est. 4–5 Mo Rainfall", f"{est_rainfall} mm")
-    c4.metric("Land Area", f"{acres:.2f} acres")
+    c1.metric(T["avg_temp"], f"{avg_temp} °C")
+    c2.metric(T["humidity"], f"{humidity} %")
+    c3.metric(T["est_rain"], f"{est_rainfall} mm")
+    c4.metric(T["land_area"], f"{acres:.2f} acres")
 
     if sg_ok:
-        st.markdown("#### 🪨 Topsoil Profile (ISRIC SoilGrids, 0–5 cm)")
+        st.markdown(f"#### 🪨 {T['soil_title']}")
         s1, s2, s3, s4 = st.columns(4)
         s1.metric("Soil Texture", sg_data["texture"])
         s2.metric("Organic Carbon", f"{sg_data['soc_g_kg']} g/kg" if sg_data["soc_g_kg"] is not None else "N/A")
@@ -944,16 +1023,26 @@ if run_btn:
             f"· Bulk Density: {sg_data['bulk_density']} g/cm³  |  Phosphorus (P) & Potassium (K) use regional baselines."
         )
 
+    # Fertilizer & Soil pH Adjustment Tips
+    soil_tips = get_soil_adjustment_tips(
+        custom_ph, soil_n, soil["P"], soil["K"],
+        sg_data["soc_g_kg"] if sg_ok else None
+    )
+    st.markdown(f"#### 🧪 {T['fert_title']}")
+    st.markdown(
+        '<div class="tip-card">' + "<br>".join([f"• {t}" for t in soil_tips]) + "</div>",
+        unsafe_allow_html=True,
+    )
+
     if api_ok:
         st.caption("Weather source: Open-Meteo / wttr.in live API | Soil baseline: ISRIC SoilGrids | Market prices: AGMARKNET averages")
     else:
         st.warning(f"Could not reach live weather API ({api_err}); using seasonal regional defaults.")
 
     st.divider()
-    st.subheader("🏆 Top 6 Recommended Crops (Ranked by Suitability & Profit)")
+    st.subheader(f"🏆 {T['top6']}")
 
-    rows = []
-    chart_rows = []
+    rows, chart_rows = [], []
     top_crops = ranked_idx[:6]
     for rank, idx in enumerate(top_crops, start=1):
         crop = classes[idx]
@@ -968,16 +1057,11 @@ if run_btn:
         risk_level = "Low" if len(risk_reasons) == 0 else ("Medium" if len(risk_reasons) == 1 else "High")
 
         rows.append({
-            "Rank": rank,
-            "Crop": crop.title(),
-            "Match Score (%)": round(suit_score, 1),
-            "Duration": guide["duration"],
-            "Risk Level": risk_level,
-            "Est. Investment (₹)": round(total_cost),
-            "Est. Revenue (₹)": round(total_rev),
+            "Rank": rank, "Crop": crop.title(), "Match Score (%)": round(suit_score, 1),
+            "Duration": guide["duration"], "Risk Level": risk_level,
+            "Est. Investment (₹)": round(total_cost), "Est. Revenue (₹)": round(total_rev),
             "Est. Net Profit (₹)": round(net_profit),
         })
-
         chart_rows.append({
             "Crop": crop.title(),
             "Est. Investment (₹)": round(total_cost),
@@ -986,41 +1070,62 @@ if run_btn:
         })
 
         with st.expander(
-            f"#{rank}  {crop.title()}  —  Est. Net Profit: ₹{net_profit:,.0f}  |  {guide['duration']}  |  Risk: {risk_level}",
+            f"#{rank}  {crop.title()}  —  {T['profit']}: ₹{net_profit:,.0f}  |  {guide['duration']}  |  Risk: {risk_level}",
             expanded=(rank <= 2),
         ):
             m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Est. Investment", f"₹{total_cost:,.0f}")
-            m2.metric("Est. Market Revenue", f"₹{total_rev:,.0f}")
-            m3.metric("Est. Net Profit", f"₹{net_profit:,.0f}")
-            m4.metric("Growth Cycle", guide["duration"])
-            st.caption(f"🗓️ **Best Season:** {guide['season']}")
+            m1.metric(T["invest"], f"₹{total_cost:,.0f}")
+            m2.metric(T["rev"], f"₹{total_rev:,.0f}")
+            m3.metric(T["profit"], f"₹{net_profit:,.0f}")
+            m4.metric(T["cycle"], guide["duration"])
+            st.caption(f"🗓️ **{T['season']}:** {guide['season']}")
 
-            st.markdown("**✅ Why it's suitable:**")
+            st.markdown(f"**✅ {T['why_good']}**")
             for r in suit_reasons:
                 st.write(f"- {r}")
 
             if risk_reasons:
-                st.markdown("**⚠️ Actual risk factors:**")
+                st.markdown(f"**⚠️ {T['risks']}**")
                 for r in risk_reasons:
                     st.write(f"- {r}")
             else:
-                st.success("No major climate or soil mismatches detected for this crop.")
+                st.success(T["no_risk"])
 
             if guide["steps"]:
-                st.markdown("**📋 Step-by-Step Farming Guide:**")
+                st.markdown(f"**📋 {T['steps']}**")
                 for i, step in enumerate(guide["steps"], start=1):
                     st.write(f"{i}. {step}")
 
     st.divider()
-    st.subheader("📈 Profit vs. Cost Comparison (Top 6 Crops)")
-    chart_df = pd.DataFrame(chart_rows).set_index("Crop")
-    st.bar_chart(chart_df, height=340)
+    st.subheader(f"📈 {T['chart_title']}")
+    st.bar_chart(pd.DataFrame(chart_rows).set_index("Crop"), height=340)
 
     st.divider()
-    st.subheader("🔍 Compare All Top Recommendations")
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    st.subheader(f"🔍 {T['compare_title']}")
+    df_rows = pd.DataFrame(rows)
+    st.dataframe(df_rows, use_container_width=True, hide_index=True)
 
-    st.info("Note: Market prices, yields, growth durations, and soil baselines are approximate estimates for decision support. Always check your local mandi (AGMARKNET) and local agricultural officer before final sowing.")
+    st.divider()
+    st.subheader(f"📥 {T['dl_title']}")
+    dl1, dl2 = st.columns(2)
+    report_txt = build_text_report(loc_label, lat, lon, acres, avg_temp, humidity, est_rainfall, custom_ph, soil_tips, rows)
+    with dl1:
+        st.download_button(
+            T["dl_txt"],
+            data=report_txt.encode("utf-8"),
+            file_name=f"crop_plan_{datetime.now().strftime('%Y%m%d')}.txt",
+            mime="text/plain",
+            use_container_width=True,
+        )
+    with dl2:
+        st.download_button(
+            T["dl_csv"],
+            data=df_rows.to_csv(index=False).encode("utf-8"),
+            file_name=f"crop_comparison_{datetime.now().strftime('%Y%m%d')}.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+
+    st.info(T["note"])
 else:
-    st.info("👈 Set your **Location**, **Land Area**, and **Soil Profile** on the left sidebar, then click **Analyze My Farmland**.")
+    st.info(T["prompt"])
