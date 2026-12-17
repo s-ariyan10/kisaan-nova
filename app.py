@@ -1,17 +1,20 @@
 import streamlit as st
-import joblib
 import numpy as np
 import pandas as pd
 import requests
 from datetime import datetime
+from sklearn.ensemble import RandomForestClassifier
 
 st.set_page_config(page_title="Smart Crop Advisor", page_icon="🌱", layout="wide")
 
-# Load trained model and crop feature averages
 @st.cache_resource
 def load_artifacts():
-    model = joblib.load("crop_model.pkl")
-    profiles = joblib.load("crop_profiles.pkl")
+    df = pd.read_csv("archive (1).zip")
+    X = df[["N", "P", "K", "temperature", "humidity", "ph", "rainfall"]]
+    y = df["label"]
+    model = RandomForestClassifier(n_estimators=200, random_state=42)
+    model.fit(X, y)
+    profiles = df.groupby("label")[["N", "P", "K", "temperature", "humidity", "ph", "rainfall"]].mean().to_dict(orient="index")
     return model, profiles
 
 model, crop_profiles = load_artifacts()
