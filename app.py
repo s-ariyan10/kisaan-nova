@@ -311,7 +311,7 @@ with st.sidebar:
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
 
     if loc_mode == "🗺️ Pick Location on Map":
-        st.caption("Click **Open Interactive Map** in the main area, pick your spot, and press **Confirm This Location**.")
+        st.caption("Click **Open Interactive Map** in the main area, drag/search your spot, and press **Confirm This Location**.")
         if "map_lat" not in st.session_state:
             st.session_state.map_lat = 22.44
             st.session_state.map_lon = 88.43
@@ -399,12 +399,12 @@ if loc_mode == "🗺️ Pick Location on Map":
             st.rerun()
 
     if st.session_state.show_map:
-        st.subheader("🗺️ Search, Click, or Drag Pin to Your Farmland")
-        st.caption("1) Click/search your exact spot on the map.  2) Press **Confirm This Location** below to lock it in and fetch soil/weather data.")
+        st.subheader("🗺️ Drag the Map Under the Pin (Swiggy / Rapido Style)")
+        st.caption("Pan or search any place—the pin always stays visible in the center. Click **Confirm This Location** when it's over your farmland.")
 
         m = folium.Map(
             location=[st.session_state.pending_lat, st.session_state.pending_lon],
-            zoom_start=13,
+            zoom_start=15,
             tiles=None,
             prefer_canvas=True,
         )
@@ -429,39 +429,37 @@ if loc_mode == "🗺️ Pick Location on Map":
             collapsed=False,
             position="topleft",
             add_marker=False,
-            zoom=14,
+            zoom=15,
         ).add_to(m)
 
         folium.LayerControl(position="topright").add_to(m)
 
         folium.Marker(
             [st.session_state.pending_lat, st.session_state.pending_lon],
-            tooltip="Pending Pin (click anywhere to move)",
-            draggable=True,
-            icon=folium.Icon(color="green", icon="leaf"),
+            tooltip="Current center pin",
+            icon=folium.Icon(color="red", icon="map-marker"),
         ).add_to(m)
 
         map_data = st_folium(
             m,
             height=460,
             use_container_width=True,
-            key="farmland_google_map",
-            returned_objects=["last_clicked", "last_geocoder_result"],
+            key="farmland_center_map",
+            returned_objects=["center", "last_geocoder_result"],
         )
 
-        if map_data and map_data.get("last_geocoder_result"):
-            center = map_data["last_geocoder_result"].get("center")
-            if center:
-                st.session_state.pending_lat = center["lat"]
-                st.session_state.pending_lon = center["lng"]
-
-        if map_data and map_data.get("last_clicked"):
-            st.session_state.pending_lat = map_data["last_clicked"]["lat"]
-            st.session_state.pending_lon = map_data["last_clicked"]["lng"]
+        if map_data:
+            if map_data.get("last_geocoder_result") and map_data["last_geocoder_result"].get("center"):
+                c = map_data["last_geocoder_result"]["center"]
+                st.session_state.pending_lat = c["lat"]
+                st.session_state.pending_lon = c["lng"]
+            elif map_data.get("center"):
+                st.session_state.pending_lat = map_data["center"]["lat"]
+                st.session_state.pending_lon = map_data["center"]["lng"]
 
         p_lat = st.session_state.pending_lat
         p_lon = st.session_state.pending_lon
-        st.info(f"📌 Pending coordinates: **{p_lat:.5f}, {p_lon:.5f}** — click below to confirm & load soil data.")
+        st.info(f"📍 Selected coordinates: **{p_lat:.5f}, {p_lon:.5f}** — click below to lock it in.")
 
         if st.button("✅ Confirm This Location", type="primary", use_container_width=True):
             st.session_state.map_lat = p_lat
