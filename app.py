@@ -7,7 +7,12 @@ from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
 from streamlit_js_eval import get_geolocation
 
-st.set_page_config(page_title="Smart Crop Advisor", page_icon="🌱", layout="wide")
+st.set_page_config(
+    page_title="Smart Crop Advisor",
+    page_icon="🌱",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
 
 # Clean, mobile-friendly CSS
 st.markdown(
@@ -71,7 +76,7 @@ LANG_TEXT = {
         "dl_title": "Download Your Farm Plan",
         "dl_txt": "Download Full Report (.txt)",
         "dl_csv": "Download Comparison Table (.csv)",
-        "prompt": "👈 Set your **Location**, **Land Area**, and **Soil Profile** on the left sidebar, then click **Analyze My Farmland**.",
+        "prompt": "👆 Set your **Location**, **Land Area**, and **Soil Profile** above, then click **Analyze My Farmland**.",
         "note": "Note: Market prices, yields, growth durations, and soil baselines are approximate estimates for decision support. Always check your local mandi (AGMARKNET) and local agricultural officer before final sowing.",
     },
     "বাংলা (Bengali)": {
@@ -108,7 +113,7 @@ LANG_TEXT = {
         "dl_title": "আপনার চাষের রিপোর্ট ডাউনলোড করুন",
         "dl_txt": "পূর্ণাঙ্গ রিপোর্ট ডাউনলোড (.txt)",
         "dl_csv": "তুলনামূলক টেবিল ডাউনলোড (.csv)",
-        "prompt": "👈 বাম পাশের সাইডবারে **অবস্থান**, **জমির পরিমাণ** এবং **মাটির তথ্য** দিয়ে **আমার জমি বিশ্লেষণ করুন** বাটনে ক্লিক করুন।",
+        "prompt": "👆 উপরে **অবস্থান**, **জমির পরিমাণ** এবং **মাটির তথ্য** দিয়ে **আমার জমি বিশ্লেষণ করুন** বাটনে ক্লিক করুন।",
         "note": "দ্রষ্টব্য: বাজারদর, ফলন ও মাটির তথ্য আনুমানিক। চূড়ান্ত চাষের আগে স্থানীয় কৃষি অফিসার ও মান্ডির (AGMARKNET) দাম যাচাই করুন।",
     },
     "हिन्दी (Hindi)": {
@@ -145,7 +150,7 @@ LANG_TEXT = {
         "dl_title": "अपनी खेती रिपोर्ट डाउनलोड करें",
         "dl_txt": "पूरी रिपोर्ट डाउनलोड करें (.txt)",
         "dl_csv": "तुलना तालिका डाउनलोड करें (.csv)",
-        "prompt": "👈 बाईं ओर **लोकेशन**, **जमीन का क्षेत्रफल**, और **मिट्टी प्रोफ़ाइल** सेट करें, फिर **मेरे खेत का विश्लेषण करें** पर क्लिक करें।",
+        "prompt": "👆 ऊपर **लोकेशन**, **जमीन का क्षेत्रफल**, और **मिट्टी प्रोफ़ाइल** सेट करें, फिर **मेरे खेत का विश्लेषण करें** पर क्लिक करें।",
         "note": "नोट: मंडी भाव, उपज और मिट्टी का डेटा अनुमानित हैं। बुवाई से पहले स्थानीय मंडी (AGMARKNET) और कृषि अधिकारी से सलाह अवश्य लें।",
     },
 }
@@ -677,93 +682,101 @@ def build_text_report(loc_label, lat, lon, acres, avg_temp, humidity, est_rainfa
     ])
     return "\n".join(lines)
 
-# ---------------- UI ----------------
-with st.sidebar:
-    lang = st.selectbox("🌐 Language / ভাষা / भाषा", list(LANG_TEXT.keys()))
-    T = LANG_TEXT[lang]
-
-    st.header(T["sec1"])
-    loc_mode = st.radio(
-        T["loc_mode"],
-        [
-            "🗺️ Pick Location on Map",
-            "📍 Use My Exact GPS Location",
-            "🔍 Search City / District",
-            "🧭 Enter GPS Coordinates",
-        ],
-    )
-
-    lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
-
-    if loc_mode == "🗺️ Pick Location on Map":
-        st.caption("Open the map, search or drag under the red pin, copy the coordinates, and press **Confirm This Location**.")
-        if "map_lat" not in st.session_state:
-            st.session_state.map_lat = 22.44
-            st.session_state.map_lon = 88.43
-        lat = st.session_state.map_lat
-        lon = st.session_state.map_lon
-        loc_label = reverse_geocode(lat, lon)
-        custom_name = st.text_input("Optional: Edit Locality Name", value=loc_label)
-        if custom_name.strip():
-            loc_label = custom_name.strip()
-        st.success(f"Confirmed Location:\n{loc_label}\n({lat:.4f}, {lon:.4f})")
-    elif loc_mode == "📍 Use My Exact GPS Location":
-        st.caption("Click Allow when your browser asks for location permission.")
-        loc_data = get_geolocation()
-        if loc_data and "coords" in loc_data:
-            lat = loc_data["coords"]["latitude"]
-            lon = loc_data["coords"]["longitude"]
-            loc_label = reverse_geocode(lat, lon)
-            st.success(f"Exact Location Found:\n{loc_label}\n({lat:.4f}, {lon:.4f})")
-        else:
-            st.info("Waiting for GPS permission... If blocked, try 'Pick Location on Map'.")
-    elif loc_mode == "🔍 Search City / District":
-        city_input = st.text_input("Enter town, district, or city", value="Kolkata")
-        if city_input:
-            found_lat, found_lon, found_name = geocode_city(city_input)
-            if found_lat is not None:
-                lat, lon, loc_label = found_lat, found_lon, found_name
-                st.success(f"Found: {loc_label}")
-            else:
-                st.warning("Location not found. Using default coordinates.")
-    else:
-        lat = st.number_input("Latitude", value=22.44, format="%.4f")
-        lon = st.number_input("Longitude", value=88.43, format="%.4f")
-        loc_label = reverse_geocode(lat, lon)
-
-    st.header(T["sec2"])
-    area_val = st.number_input(T["area"], min_value=0.1, value=2.0, step=0.5)
-    area_unit = st.selectbox(T["unit"], ["Acres", "Hectares", "Bigha (approx 0.33 acre)"])
-    if area_unit == "Hectares":
-        acres = area_val * 2.471
-    elif "Bigha" in area_unit:
-        acres = area_val * 0.33
-    else:
-        acres = area_val
-
-    st.header(T["sec3"])
-    region = st.selectbox(T["region"], list(REGIONAL_SOIL.keys()))
-    soil = REGIONAL_SOIL[region]
-
-    sg_data, sg_ok, sg_err = get_soilgrids_profile(lat, lon)
-    if sg_ok and sg_data["ph"] is not None:
-        st.success(f"SoilGrids Satellite Data Loaded — **{sg_data['texture']}**")
-        st.caption(
-            f"pH: {sg_data['ph']} | Organic Carbon: {sg_data['soc_g_kg']} g/kg | "
-            f"Clay/Sand/Silt: {sg_data['clay_pct']}% / {sg_data['sand_pct']}% / {sg_data['silt_pct']}%"
-        )
-        default_ph = float(sg_data["ph"])
-        soil_n = sg_data["est_n_index"] if sg_data["est_n_index"] is not None else soil["N"]
-    else:
-        st.caption(f"Using regional baseline (SoilGrids API unavailable: {sg_err}).")
-        default_ph = float(soil["ph"])
-        soil_n = soil["N"]
-
-    custom_ph = st.slider(T["ph_slider"], 4.5, 9.0, default_ph, 0.1)
-    run_btn = st.button(T["analyze_btn"], type="primary", use_container_width=True)
+# ---------------- MAIN-PAGE CONTROLS (Mobile-Friendly) ----------------
+lang_col, _ = st.columns([1.2, 2.8])
+with lang_col:
+    lang = st.selectbox("🌐 Language / ভাষা / भाषा", list(LANG_TEXT.keys()), label_visibility="collapsed")
+T = LANG_TEXT[lang]
 
 st.title(T["title"])
 st.caption(T["caption"])
+
+with st.expander("⚙️ " + T["sec1"] + " · " + T["sec2"] + " · " + T["sec3"], expanded=True):
+    col_loc, col_area, col_soil = st.columns([1.2, 1, 1.2])
+
+    lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
+
+    with col_loc:
+        st.markdown(f"**{T['sec1']}**")
+        loc_mode = st.radio(
+            T["loc_mode"],
+            [
+                "🗺️ Pick Location on Map",
+                "📍 Use My Exact GPS Location",
+                "🔍 Search City / District",
+                "🧭 Enter GPS Coordinates",
+            ],
+            label_visibility="collapsed",
+        )
+
+        if loc_mode == "🗺️ Pick Location on Map":
+            if "map_lat" not in st.session_state:
+                st.session_state.map_lat = 22.44
+                st.session_state.map_lon = 88.43
+            lat = st.session_state.map_lat
+            lon = st.session_state.map_lon
+            loc_label = reverse_geocode(lat, lon)
+            custom_name = st.text_input("Optional: Edit Locality Name", value=loc_label)
+            if custom_name.strip():
+                loc_label = custom_name.strip()
+            st.success(f"📍 {loc_label}\n({lat:.4f}, {lon:.4f})")
+        elif loc_mode == "📍 Use My Exact GPS Location":
+            st.caption("Allow browser location permission when prompted.")
+            loc_data = get_geolocation()
+            if loc_data and "coords" in loc_data:
+                lat = loc_data["coords"]["latitude"]
+                lon = loc_data["coords"]["longitude"]
+                loc_label = reverse_geocode(lat, lon)
+                st.success(f"📍 {loc_label}\n({lat:.4f}, {lon:.4f})")
+            else:
+                st.info("Waiting for GPS... Or switch to Map / Search.")
+        elif loc_mode == "🔍 Search City / District":
+            city_input = st.text_input("Enter town, district, or city", value="Kolkata")
+            if city_input:
+                found_lat, found_lon, found_name = geocode_city(city_input)
+                if found_lat is not None:
+                    lat, lon, loc_label = found_lat, found_lon, found_name
+                    st.success(f"Found: {loc_label}")
+                else:
+                    st.warning("Location not found. Using default.")
+        else:
+            lat = st.number_input("Latitude", value=22.44, format="%.4f")
+            lon = st.number_input("Longitude", value=88.43, format="%.4f")
+            loc_label = reverse_geocode(lat, lon)
+
+    with col_area:
+        st.markdown(f"**{T['sec2']}**")
+        area_val = st.number_input(T["area"], min_value=0.1, value=2.0, step=0.5)
+        area_unit = st.selectbox(T["unit"], ["Acres", "Hectares", "Bigha (approx 0.33 acre)"])
+        if area_unit == "Hectares":
+            acres = area_val * 2.471
+        elif "Bigha" in area_unit:
+            acres = area_val * 0.33
+        else:
+            acres = area_val
+
+    with col_soil:
+        st.markdown(f"**{T['sec3']}**")
+        region = st.selectbox(T["region"], list(REGIONAL_SOIL.keys()))
+        soil = REGIONAL_SOIL[region]
+
+        sg_data, sg_ok, sg_err = get_soilgrids_profile(lat, lon)
+        if sg_ok and sg_data["ph"] is not None:
+            st.success(f"SoilGrids Loaded — **{sg_data['texture']}**")
+            st.caption(
+                f"pH: {sg_data['ph']} | Organic C: {sg_data['soc_g_kg']} g/kg | "
+                f"C/S/Si: {sg_data['clay_pct']}%/{sg_data['sand_pct']}%/{sg_data['silt_pct']}%"
+            )
+            default_ph = float(sg_data["ph"])
+            soil_n = sg_data["est_n_index"] if sg_data["est_n_index"] is not None else soil["N"]
+        else:
+            st.caption(f"Using regional baseline ({sg_err}).")
+            default_ph = float(soil["ph"])
+            soil_n = soil["N"]
+
+        custom_ph = st.slider(T["ph_slider"], 4.5, 9.0, default_ph, 0.1)
+
+    run_btn = st.button(T["analyze_btn"], type="primary", use_container_width=True)
 
 if loc_mode == "🗺️ Pick Location on Map":
     if "show_map" not in st.session_state:
