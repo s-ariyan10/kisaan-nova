@@ -3,6 +3,9 @@ import streamlit.components.v1 as components
 import numpy as np
 import pandas as pd
 import requests
+import base64
+import os
+from urllib.parse import quote
 from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
 from streamlit_js_eval import get_geolocation
@@ -14,37 +17,78 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# Clean, mobile-friendly CSS (fixed top padding so Streamlit header never crops top widgets)
-st.markdown(
-    """
-    <style>
-      .block-container { padding-top: 4rem; padding-bottom: 2rem; max-width: 1180px; }
-      @media (max-width: 768px) {
-        .block-container { padding-left: 0.9rem; padding-right: 0.9rem; padding-top: 3.8rem; }
-        div[data-testid="stMetric"] { padding: 8px 10px; border-radius: 10px; background: rgba(128,128,128,0.08); }
-      }
-      div[data-testid="stMetric"] {
-        border: 1px solid rgba(128,128,128,0.18);
-        border-radius: 12px;
-        padding: 10px 14px;
-      }
-      .tip-card {
-        border-left: 4px solid #16a34a;
-        background: rgba(22, 163, 74, 0.07);
-        padding: 12px 16px;
-        border-radius: 8px;
-        margin-bottom: 12px;
-      }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+# ---------------- STYLING & OPTIONAL BACKGROUND IMAGE ----------------
+def apply_styles(image_file="bg.png"):
+    bg_css = ""
+    if os.path.exists(image_file):
+        with open(image_file, "rb") as f:
+            encoded = base64.b64encode(f.read()).decode()
+        bg_css = f"""
+          .stApp {{
+            background-image: linear-gradient(
+              rgba(255, 255, 255, 0.80),
+              rgba(255, 255, 255, 0.88)
+            ), url("data:image/png;base64,{encoded}");
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+          }}
+        """
+
+    st.markdown(
+        f"""
+        <style>
+          {bg_css}
+          .block-container {{ padding-top: 4rem; padding-bottom: 2.5rem; max-width: 1180px; }}
+          @media (max-width: 768px) {{
+            .block-container {{ padding-left: 0.9rem; padding-right: 0.9rem; padding-top: 3.8rem; }}
+            div[data-testid="stMetric"] {{ padding: 8px 10px; border-radius: 10px; background: rgba(128,128,128,0.08); }}
+          }}
+          div[data-testid="stMetric"] {{
+            border: 1px solid rgba(22, 163, 74, 0.22);
+            border-radius: 12px;
+            padding: 10px 14px;
+            background: rgba(255, 255, 255, 0.04);
+          }}
+          .tip-card {{
+            border-left: 4px solid #16a34a;
+            background: rgba(22, 163, 74, 0.08);
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 12px;
+          }}
+          .adv-card {{
+            border-left: 4px solid #2563eb;
+            background: rgba(37, 99, 235, 0.08);
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 12px;
+          }}
+          .wa-btn {{
+            display: inline-block;
+            width: 100%;
+            text-align: center;
+            background-color: #25D366;
+            color: #ffffff !important;
+            font-weight: 600;
+            padding: 10px 16px;
+            border-radius: 8px;
+            text-decoration: none !important;
+            margin-top: 4px;
+          }}
+          .wa-btn:hover {{ background-color: #1ebe5d; }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+apply_styles("bg.png")
 
 # ---------------- TRANSLATIONS ----------------
 LANG_TEXT = {
     "English": {
         "title": "🌱 Smart Crop & Profit Advisor",
-        "caption": "Built for farmers—no soil lab report needed. Set your location and land area to get ranked crop options, profit estimates, soil/fertilizer tips, and downloadable reports.",
+        "caption": "Built for farmers—no soil lab report needed. Set your location and land area to get ranked crop options, 7-day spray advisories, custom mandi profit calculators, and downloadable reports.",
         "sec1": "1. Your Farmland",
         "loc_mode": "How do you want to set location?",
         "sec2": "2. Land Area",
@@ -59,6 +103,7 @@ LANG_TEXT = {
         "humidity": "Humidity",
         "est_rain": "Est. 4–5 Mo Rainfall",
         "land_area": "Land Area",
+        "weather7": "7-Day Weather & Spraying Advisory",
         "soil_title": "Topsoil Profile (ISRIC SoilGrids, 0–5 cm)",
         "fert_title": "Fertilizer & Soil pH Adjustment Tips",
         "top6": "Top 6 Recommended Crops (Ranked by Suitability & Profit)",
@@ -67,21 +112,25 @@ LANG_TEXT = {
         "profit": "Est. Net Profit",
         "cycle": "Growth Cycle",
         "season": "Best Season",
+        "water": "Water Need",
+        "rotation": "Next-Season Rotation",
+        "override": "Adjust Local Mandi Price & Yield",
         "why_good": "Why it's suitable:",
         "risks": "Actual risk factors:",
         "no_risk": "No major climate or soil mismatches detected for this crop.",
         "steps": "Step-by-Step Farming Guide:",
         "chart_title": "Profit vs. Cost Comparison (Top 6 Crops)",
         "compare_title": "Compare All Top Recommendations",
-        "dl_title": "Download Your Farm Plan",
+        "dl_title": "Download or Share Your Farm Plan",
         "dl_txt": "Download Full Report (.txt)",
         "dl_csv": "Download Comparison Table (.csv)",
+        "wa_share": "Share Top 3 Plan on WhatsApp",
         "prompt": "👆 Set your **Location**, **Land Area**, and **Soil Profile** above, then click **Analyze My Farmland**.",
         "note": "Note: Market prices, yields, growth durations, and soil baselines are approximate estimates for decision support. Always check your local mandi (AGMARKNET) and local agricultural officer before final sowing.",
     },
     "বাংলা (Bengali)": {
         "title": "🌱 স্মার্ট ফসল ও লাভ পরামর্শদাতা",
-        "caption": "কৃষকদের জন্য তৈরি—মাটি পরীক্ষার রিপোর্ট ছাড়াই আপনার অবস্থান ও জমির পরিমাণ দিয়ে সেরা ফসল, লাভের হিসাব ও সার পরামর্শ পান।",
+        "caption": "কৃষকদের জন্য তৈরি—মাটি পরীক্ষার রিপোর্ট ছাড়াই আপনার অবস্থান ও জমির পরিমাণ দিয়ে সেরা ফসল, ৭ দিনের আবহাওয়া সতর্কতা, স্থানীয় মান্ডি দামে লাভের হিসাব ও সার পরামর্শ পান।",
         "sec1": "১. আপনার জমি",
         "loc_mode": "কিভাবে অবস্থান নির্বাচন করবেন?",
         "sec2": "২. জমির পরিমাণ",
@@ -96,6 +145,7 @@ LANG_TEXT = {
         "humidity": "আর্দ্রতা",
         "est_rain": "আনুমানিক বৃষ্টিপাত (৪–৫ মাস)",
         "land_area": "জমির পরিমাণ",
+        "weather7": "৭ দিনের আবহাওয়া ও স্প্রে পরামর্শ",
         "soil_title": "মাটির উপরিভাগের তথ্য (SoilGrids, ০–৫ সেমি)",
         "fert_title": "সার ও মাটির pH সমন্বয় পরামর্শ",
         "top6": "শীর্ষ ৬টি প্রস্তাবিত ফসল (লাভ ও উপযোগিতা অনুযায়ী)",
@@ -104,21 +154,25 @@ LANG_TEXT = {
         "profit": "আনুমানিক নিট লাভ",
         "cycle": "ফলন সময়কাল",
         "season": "উপযুক্ত মৌসুম",
+        "water": "পানির চাহিদা",
+        "rotation": "পরবর্তী মৌসুমে ফসল আবর্তন",
+        "override": "স্থানীয় মান্ডি দাম ও ফলন পরিবর্তন করুন",
         "why_good": "কেন এটি উপযুক্ত:",
         "risks": "সম্ভাব্য ঝুঁকি:",
         "no_risk": "এই ফসলের জন্য বড় কোনো আবহাওয়া বা মাটির সমস্যা পাওয়া যায়নি।",
         "steps": "ধাপে ধাপে চাষ পদ্ধতি:",
         "chart_title": "খরচ বনাম লাভের তুলনা (শীর্ষ ৬টি ফসল)",
         "compare_title": "সব প্রস্তাবিত ফসলের তুলনা",
-        "dl_title": "আপনার চাষের রিপোর্ট ডাউনলোড করুন",
+        "dl_title": "আপনার চাষের রিপোর্ট ডাউনলোড বা শেয়ার করুন",
         "dl_txt": "পূর্ণাঙ্গ রিপোর্ট ডাউনলোড (.txt)",
         "dl_csv": "তুলনামূলক টেবিল ডাউনলোড (.csv)",
+        "wa_share": "WhatsApp-এ শেয়ার করুন",
         "prompt": "👆 উপরে **অবস্থান**, **জমির পরিমাণ** এবং **মাটির তথ্য** দিয়ে **আমার জমি বিশ্লেষণ করুন** বাটনে ক্লিক করুন।",
         "note": "দ্রষ্টব্য: বাজারদর, ফলন ও মাটির তথ্য আনুমানিক। চূড়ান্ত চাষের আগে স্থানীয় কৃষি অফিসার ও মান্ডির (AGMARKNET) দাম যাচাই করুন।",
     },
     "हिन्दी (Hindi)": {
         "title": "🌱 स्मार्ट फसल और लाभ सलाहकार",
-        "caption": "किसानों के लिए बनाया गया—बिना मिट्टी जांच रिपोर्ट के अपनी लोकेशन और जमीन के आधार पर बेहतरीन फसल, मुनाफे का अनुमान और खाद की सलाह पाएं।",
+        "caption": "किसानों के लिए बनाया गया—बिना मिट्टी जांच रिपोर्ट के अपनी लोकेशन और जमीन के आधार पर बेहतरीन फसल, 7-दिन का स्प्रे अलर्ट, स्थानीय मंडी भाव से मुनाफा और खाद की सलाह पाएं।",
         "sec1": "1. आपका खेत",
         "loc_mode": "लोकेशन कैसे चुनें?",
         "sec2": "2. जमीन का क्षेत्रफल",
@@ -133,6 +187,7 @@ LANG_TEXT = {
         "humidity": "नमी (Humidity)",
         "est_rain": "अनुमानित बारिश (4–5 माह)",
         "land_area": "जमीन का क्षेत्रफल",
+        "weather7": "7-दिन का मौसम और स्प्रे सलाह",
         "soil_title": "ऊपरी मिट्टी प्रोफ़ाइल (SoilGrids, 0–5 सेमी)",
         "fert_title": "उर्वरक और मिट्टी pH सुधार सलाह",
         "top6": "शीर्ष 6 अनुशंसित फसलें (उपयुक्तता और लाभ के क्रम में)",
@@ -141,19 +196,54 @@ LANG_TEXT = {
         "profit": "अनुमानित शुद्ध लाभ",
         "cycle": "फसल अवधि",
         "season": "उपयुक्त मौसम",
+        "water": "पानी की जरूरत",
+        "rotation": "अगले मौसम में फसल चक्र",
+        "override": "स्थानीय मंडी भाव और उपज बदलें",
         "why_good": "यह क्यों उपयुक्त है:",
         "risks": "संभावित जोखिम:",
         "no_risk": "इस फसल के लिए कोई बड़ा मौसम या मिट्टी जोखिम नहीं मिला।",
         "steps": "चरण-दर-चरण खेती गाइड:",
         "chart_title": "लागत बनाम लाभ तुलना (शीर्ष 6 फसलें)",
         "compare_title": "सभी शीर्ष फसलों की तुलना",
-        "dl_title": "अपनी खेती रिपोर्ट डाउनलोड करें",
+        "dl_title": "अपनी खेती रिपोर्ट डाउनलोड या शेयर करें",
         "dl_txt": "पूरी रिपोर्ट डाउनलोड करें (.txt)",
         "dl_csv": "तुलना तालिका डाउनलोड करें (.csv)",
+        "wa_share": "WhatsApp पर शेयर करें",
         "prompt": "👆 ऊपर **लोकेशन**, **जमीन का क्षेत्रफल**, और **मिट्टी प्रोफ़ाइल** सेट करें, फिर **मेरे खेत का विश्लेषण करें** पर क्लिक करें।",
         "note": "नोट: मंडी भाव, उपज और मिट्टी का डेटा अनुमानित हैं। बुवाई से पहले स्थानीय मंडी (AGMARKNET) और कृषि अधिकारी से सलाह अवश्य लें।",
     },
 }
+
+CROP_NAMES = {
+    "rice": {"বাংলা (Bengali)": "ধান", "हिन्दी (Hindi)": "धान (चावल)"},
+    "maize": {"বাংলা (Bengali)": "ভুট্টা", "हिन्दी (Hindi)": "मक्का"},
+    "chickpea": {"বাংলা (Bengali)": "ছোলা", "हिन्दी (Hindi)": "चना"},
+    "kidneybeans": {"বাংলা (Bengali)": "রাজমা", "हिन्दी (Hindi)": "राजमा"},
+    "pigeonpeas": {"বাংলা (Bengali)": "অড়হর ডাল", "हिन्दी (Hindi)": "अरहर (तुअर)"},
+    "mothbeans": {"বাংলা (Bengali)": "মঠ ডাল", "हिन्दी (Hindi)": "मोठ"},
+    "mungbean": {"বাংলা (Bengali)": "মুগ ডাল", "हिन्दी (Hindi)": "मूंग"},
+    "blackgram": {"বাংলা (Bengali)": "মাষকলাই", "हिन्दी (Hindi)": "उड़द"},
+    "lentil": {"বাংলা (Bengali)": "মসুর ডাল", "हिन्दी (Hindi)": "मसूर"},
+    "pomegranate": {"বাংলা (Bengali)": "ডালিম", "हिन्दी (Hindi)": "अनार"},
+    "banana": {"বাংলা (Bengali)": "কলা", "हिन्दी (Hindi)": "केला"},
+    "mango": {"বাংলা (Bengali)": "আম", "हिन्दी (Hindi)": "आम"},
+    "grapes": {"বাংলা (Bengali)": "আঙুর", "हिन्दी (Hindi)": "अंगूर"},
+    "watermelon": {"বাংলা (Bengali)": "তরমুজ", "हिन्दी (Hindi)": "तरबूज"},
+    "muskmelon": {"বাংলা (Bengali)": "ফুটি/খরবুজ", "हिन्दी (Hindi)": "खरबूजा"},
+    "apple": {"বাংলা (Bengali)": "আপেল", "हिन्दी (Hindi)": "सेब"},
+    "orange": {"বাংলা (Bengali)": "কমলা", "हिन्दी (Hindi)": "संतरा"},
+    "papaya": {"বাংলা (Bengali)": "পেঁপে", "हिन्दी (Hindi)": "पपीता"},
+    "coconut": {"বাংলা (Bengali)": "নারিকেল", "हिन्दी (Hindi)": "नारियल"},
+    "cotton": {"বাংলা (Bengali)": "তুলা", "हिन्दी (Hindi)": "कपास"},
+    "jute": {"বাংলা (Bengali)": "পাট", "हिन्दी (Hindi)": "जूट (पटसन)"},
+    "coffee": {"বাংলা (Bengali)": "কফি", "हिन्दी (Hindi)": "कॉफ़ी"},
+}
+
+def crop_display_name(crop, lang):
+    if lang == "English":
+        return crop.title()
+    local = CROP_NAMES.get(crop, {}).get(lang)
+    return f"{local} ({crop.title()})" if local else crop.title()
 
 @st.cache_resource
 def load_artifacts():
@@ -198,6 +288,31 @@ CROP_ECONOMICS = {
     "cotton": {"cost": 22000, "yield": 10, "price": 6800},
     "jute": {"cost": 16000, "yield": 12, "price": 5200},
     "coffee": {"cost": 38000, "yield": 6, "price": 18000},
+}
+
+CROP_WATER_ROTATION = {
+    "rice": {"water": "High (standing water / every 3–5 days)", "rotation": "Follow with Lentil, Chickpea, or Mungbean to restore soil nitrogen."},
+    "maize": {"water": "Medium (every 8–12 days if dry)", "rotation": "Rotate with Chickpea, Lentil, or Blackgram next season."},
+    "chickpea": {"water": "Low (1–2 light irrigations total)", "rotation": "Great after Rice or Maize; naturally fixes nitrogen."},
+    "kidneybeans": {"water": "Medium (light, every 7–10 days)", "rotation": "Rotate with Maize or leafy vegetables next cycle."},
+    "pigeonpeas": {"water": "Low–Medium (mostly rainfed)", "rotation": "Intercrop with Mungbean/Blackgram; rotate with Cereals."},
+    "mothbeans": {"water": "Low (drought-tolerant, rainfed)", "rotation": "Follow with Rabi cereals or oilseeds."},
+    "mungbean": {"water": "Low (2–3 light irrigations)", "rotation": "Ideal catch crop between Rice and Wheat/Mustard."},
+    "blackgram": {"water": "Low (mostly rainfed)", "rotation": "Rotate with Maize, Rice, or Rabi pulses."},
+    "lentil": {"water": "Low (1–2 light irrigations)", "rotation": "Follow Rice to boost soil nitrogen for the next Kharif."},
+    "pomegranate": {"water": "Medium (drip every 3–5 days)", "rotation": "Perennial; intercrop short pulses during early years."},
+    "banana": {"water": "High (consistent moist soil / drip)", "rotation": "After 2–3 cycles, rotate with Pulses or Rice to break pest cycles."},
+    "mango": {"water": "Low–Medium (seasonal basin/drip)", "rotation": "Perennial; intercrop Mungbean or vegetables in young orchards."},
+    "grapes": {"water": "Medium (controlled drip irrigation)", "rotation": "Perennial; grow green manure cover crops between rows."},
+    "watermelon": {"water": "Medium (every 5–7 days; reduce near harvest)", "rotation": "Follow with Rice, Maize, or Pulses after summer harvest."},
+    "muskmelon": {"water": "Medium (every 5–7 days; avoid wetting leaves)", "rotation": "Rotate with non-cucurbit crops (Cereals or Pulses)."},
+    "apple": {"water": "Low–Medium (mulched basins)", "rotation": "Perennial; maintain legume cover crop in orchard floor."},
+    "orange": {"water": "Medium (every 7–12 days in dry spells)", "rotation": "Perennial; intercrop short legumes while trees are young."},
+    "papaya": {"water": "Medium (frequent light drip, no waterlogging)", "rotation": "After 2–3 years, rotate with Pulses or Cereals."},
+    "coconut": {"water": "Medium (steady basin moisture)", "rotation": "Perennial; intercrop Banana, Pepper, or Cocoa."},
+    "cotton": {"water": "Medium (critical at flowering & boll stage)", "rotation": "Rotate with Pulses (Pigeonpea/Chickpea) to manage pests."},
+    "jute": {"water": "Medium–High (moist soil during growth)", "rotation": "Follow with Rice or Rabi vegetables/Lentil."},
+    "coffee": {"water": "Medium (blossom/backing showers or sprinkler)", "rotation": "Perennial; grow under shade with Black Pepper."},
 }
 
 CROP_GUIDE = {
@@ -564,10 +679,17 @@ def _fetch_open_meteo(lat, lon):
     res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=10)
     res.raise_for_status()
     data = res.json()
-    avg_temp = (np.mean(data["daily"]["temperature_2m_max"]) + np.mean(data["daily"]["temperature_2m_min"])) / 2
+    daily = data["daily"]
+    avg_temp = (np.mean(daily["temperature_2m_max"]) + np.mean(daily["temperature_2m_min"])) / 2
     humidity = data.get("current", {}).get("relative_humidity_2m", 68)
-    weekly_rain = np.sum(data["daily"]["precipitation_sum"])
-    return float(avg_temp), float(humidity), float(weekly_rain)
+    weekly_rain = np.sum(daily["precipitation_sum"])
+    forecast_df = pd.DataFrame({
+        "Date": daily["time"],
+        "Max °C": daily["temperature_2m_max"],
+        "Min °C": daily["temperature_2m_min"],
+        "Rain (mm)": daily["precipitation_sum"],
+    })
+    return float(avg_temp), float(humidity), float(weekly_rain), forecast_df
 
 @st.cache_data(ttl=3600)
 def _fetch_wttr(lat, lon):
@@ -577,7 +699,7 @@ def _fetch_wttr(lat, lon):
     data = res.json()
     current = data["current_condition"][0]
     weekly_rain = sum(float(h.get("precipMM", 0)) for day in data.get("weather", [])[:3] for h in day.get("hourly", [])) * (7 / 3)
-    return float(current["temp_C"]), float(current["humidity"]), weekly_rain
+    return float(current["temp_C"]), float(current["humidity"]), weekly_rain, None
 
 def get_weather_outlook(lat, lon):
     month = datetime.now().month
@@ -590,11 +712,27 @@ def get_weather_outlook(lat, lon):
 
     for fetcher in (_fetch_open_meteo, _fetch_wttr):
         try:
-            avg_temp, humidity, weekly_rain = fetcher(lat, lon)
-            return round(avg_temp, 1), round(humidity, 1), round(scale_rain(weekly_rain), 1), True, ""
+            avg_temp, humidity, weekly_rain, forecast_df = fetcher(lat, lon)
+            return round(avg_temp, 1), round(humidity, 1), round(scale_rain(weekly_rain), 1), forecast_df, True, ""
         except Exception as e:
             last_err = str(e)
-    return 25.0, 68.0, 120.0, False, last_err
+    return 25.0, 68.0, 120.0, None, False, last_err
+
+def get_spray_advisories(forecast_df):
+    tips = []
+    if forecast_df is None or forecast_df.empty:
+        return ["Live 7-day daily forecast is unavailable right now; check local weather before spraying."]
+    next3_rain = forecast_df["Rain (mm)"].iloc[:3].sum()
+    max_temp = forecast_df["Max °C"].max()
+    if next3_rain >= 10:
+        tips.append(f"**🌧️ Rain Alert ({next3_rain:.1f} mm in next 3 days):** Delay pesticide or foliar fertilizer spraying so it isn't washed away; ensure field drainage is clear.")
+    elif next3_rain >= 3:
+        tips.append(f"**🌦️ Light Rain Possible ({next3_rain:.1f} mm in next 3 days):** Aim to spray early morning on a dry day and avoid waterlogged plots.")
+    else:
+        tips.append("**✅ Dry Window Ahead:** Next 3 days look mostly dry—good window for spraying, weeding, or harvesting if needed.")
+    if max_temp >= 36:
+        tips.append(f"**🌡️ Heat Alert (up to {max_temp:.1f}°C):** Irrigate early morning or late evening to reduce evaporation and heat stress.")
+    return tips
 
 def get_soil_adjustment_tips(ph, n_val, p_val, k_val, soc_val=None):
     tips = []
@@ -682,6 +820,21 @@ def build_text_report(loc_label, lat, lon, acres, avg_temp, humidity, est_rainfa
     ])
     return "\n".join(lines)
 
+def build_whatsapp_text(loc_label, acres, rows):
+    top3 = rows[:3]
+    lines = [
+        f"🌱 Smart Crop Plan — {loc_label} ({acres:.2f} acres)",
+        "",
+        "Top 3 Recommended Crops:",
+    ]
+    for r in top3:
+        lines.append(
+            f"#{r['Rank']} {r['Crop']} — Profit: ₹{r['Est. Net Profit (₹)']:,} | {r['Duration']} | Risk: {r['Risk Level']}"
+        )
+    lines.append("")
+    lines.append("Try it: https://ariyan-crop-advisor.streamlit.app")
+    return "\n".join(lines)
+
 # ---------------- MAIN-PAGE CONTROLS (Mobile-Friendly, Map on Top) ----------------
 lang_col, _ = st.columns([1.2, 2.8])
 with lang_col:
@@ -696,6 +849,8 @@ if "map_lat" not in st.session_state:
     st.session_state.map_lon = 88.43
 if "show_map" not in st.session_state:
     st.session_state.show_map = False
+if "analyzed" not in st.session_state:
+    st.session_state.analyzed = False
 
 # 1. Location mode selector right at the top
 st.markdown(f"**{T['sec1']}**")
@@ -1000,11 +1155,12 @@ with st.expander("⚙️ " + T["sec1"] + " · " + T["sec2"] + " · " + T["sec3"]
 
         custom_ph = st.slider(T["ph_slider"], 4.5, 9.0, default_ph, 0.1)
 
-    run_btn = st.button(T["analyze_btn"], type="primary", use_container_width=True)
+    if st.button(T["analyze_btn"], type="primary", use_container_width=True):
+        st.session_state.analyzed = True
 
-if run_btn:
+if st.session_state.analyzed:
     with st.spinner("Fetching weather outlook, SoilGrids data, and analyzing crops..."):
-        avg_temp, humidity, est_rainfall, api_ok, api_err = get_weather_outlook(lat, lon)
+        avg_temp, humidity, est_rainfall, forecast_df, api_ok, api_err = get_weather_outlook(lat, lon)
         user_vals = {
             "N": soil_n, "P": soil["P"], "K": soil["K"],
             "temperature": avg_temp, "humidity": humidity,
@@ -1025,6 +1181,16 @@ if run_btn:
     c2.metric(T["humidity"], f"{humidity} %")
     c3.metric(T["est_rain"], f"{est_rainfall} mm")
     c4.metric(T["land_area"], f"{acres:.2f} acres")
+
+    # 7-Day Weather & Spraying Advisory
+    st.markdown(f"#### 🌦️ {T['weather7']}")
+    spray_tips = get_spray_advisories(forecast_df)
+    st.markdown(
+        '<div class="adv-card">' + "<br>".join([f"• {t}" for t in spray_tips]) + "</div>",
+        unsafe_allow_html=True,
+    )
+    if forecast_df is not None and not forecast_df.empty:
+        st.dataframe(forecast_df, use_container_width=True, hide_index=True)
 
     if sg_ok:
         st.markdown(f"#### 🪨 {T['soil_title']}")
@@ -1061,39 +1227,58 @@ if run_btn:
     top_crops = ranked_idx[:6]
     for rank, idx in enumerate(top_crops, start=1):
         crop = classes[idx]
+        disp_name = crop_display_name(crop, lang)
         suit_score = probs[idx] * 100
         econ = CROP_ECONOMICS.get(crop, {"cost": 15000, "yield": 15, "price": 3000})
         guide = CROP_GUIDE.get(crop, {"duration": "90–120 days", "season": "Regional seasonal", "steps": []})
-        total_cost = econ["cost"] * acres
-        total_rev = econ["yield"] * econ["price"] * acres
-        net_profit = total_rev - total_cost
+        wr = CROP_WATER_ROTATION.get(crop, {"water": "Medium", "rotation": "Rotate with legumes next season."})
 
         suit_reasons, risk_reasons = explain_crop(crop, user_vals)
         risk_level = "Low" if len(risk_reasons) == 0 else ("Medium" if len(risk_reasons) == 1 else "High")
 
-        rows.append({
-            "Rank": rank, "Crop": crop.title(), "Match Score (%)": round(suit_score, 1),
-            "Duration": guide["duration"], "Risk Level": risk_level,
-            "Est. Investment (₹)": round(total_cost), "Est. Revenue (₹)": round(total_rev),
-            "Est. Net Profit (₹)": round(net_profit),
-        })
-        chart_rows.append({
-            "Crop": crop.title(),
-            "Est. Investment (₹)": round(total_cost),
-            "Est. Revenue (₹)": round(total_rev),
-            "Est. Net Profit (₹)": round(net_profit),
-        })
+        default_cost = econ["cost"] * acres
+        default_rev = econ["yield"] * econ["price"] * acres
+        default_profit = default_rev - default_cost
 
         with st.expander(
-            f"#{rank}  {crop.title()}  —  {T['profit']}: ₹{net_profit:,.0f}  |  {guide['duration']}  |  Risk: {risk_level}",
+            f"#{rank}  {disp_name}  —  {T['profit']}: ₹{default_profit:,.0f}  |  {guide['duration']}  |  Risk: {risk_level}",
             expanded=(rank <= 2),
         ):
+            # Optional Custom Local Mandi Price & Yield Override
+            with st.container():
+                st.caption(f"💡 **{T['override']}** (updates profit live below)")
+                ov1, ov2 = st.columns(2)
+                with ov1:
+                    adj_price = st.number_input(
+                        "Local Mandi Price (₹/quintal)",
+                        min_value=100,
+                        value=int(econ["price"]),
+                        step=100,
+                        key=f"price_{crop}",
+                    )
+                with ov2:
+                    adj_yield = st.number_input(
+                        "Expected Yield (quintals/acre)",
+                        min_value=1.0,
+                        value=float(econ["yield"]),
+                        step=1.0,
+                        key=f"yield_{crop}",
+                    )
+
+            total_cost = econ["cost"] * acres
+            total_rev = adj_yield * adj_price * acres
+            net_profit = total_rev - total_cost
+
             m1, m2, m3, m4 = st.columns(4)
             m1.metric(T["invest"], f"₹{total_cost:,.0f}")
             m2.metric(T["rev"], f"₹{total_rev:,.0f}")
             m3.metric(T["profit"], f"₹{net_profit:,.0f}")
             m4.metric(T["cycle"], guide["duration"])
-            st.caption(f"🗓️ **{T['season']}:** {guide['season']}")
+            st.caption(
+                f"🗓️ **{T['season']}:** {guide['season']}  |  "
+                f"💧 **{T['water']}:** {wr['water']}"
+            )
+            st.info(f"🔄 **{T['rotation']}:** {wr['rotation']}")
 
             st.markdown(f"**✅ {T['why_good']}**")
             for r in suit_reasons:
@@ -1111,6 +1296,19 @@ if run_btn:
                 for i, step in enumerate(guide["steps"], start=1):
                     st.write(f"{i}. {step}")
 
+        rows.append({
+            "Rank": rank, "Crop": disp_name, "Match Score (%)": round(suit_score, 1),
+            "Duration": guide["duration"], "Risk Level": risk_level,
+            "Est. Investment (₹)": round(total_cost), "Est. Revenue (₹)": round(total_rev),
+            "Est. Net Profit (₹)": round(net_profit),
+        })
+        chart_rows.append({
+            "Crop": crop.title(),
+            "Est. Investment (₹)": round(total_cost),
+            "Est. Revenue (₹)": round(total_rev),
+            "Est. Net Profit (₹)": round(net_profit),
+        })
+
     st.divider()
     st.subheader(f"📈 {T['chart_title']}")
     st.bar_chart(pd.DataFrame(chart_rows).set_index("Crop"), height=340)
@@ -1122,7 +1320,7 @@ if run_btn:
 
     st.divider()
     st.subheader(f"📥 {T['dl_title']}")
-    dl1, dl2 = st.columns(2)
+    dl1, dl2, dl3 = st.columns(3)
     report_txt = build_text_report(loc_label, lat, lon, acres, avg_temp, humidity, est_rainfall, custom_ph, soil_tips, rows)
     with dl1:
         st.download_button(
@@ -1139,6 +1337,12 @@ if run_btn:
             file_name=f"crop_comparison_{datetime.now().strftime('%Y%m%d')}.csv",
             mime="text/csv",
             use_container_width=True,
+        )
+    with dl3:
+        wa_msg = quote(build_whatsapp_text(loc_label, acres, rows))
+        st.markdown(
+            f'<a class="wa-btn" href="https://wa.me/?text={wa_msg}" target="_blank">📲 {T["wa_share"]}</a>',
+            unsafe_allow_html=True,
         )
 
     st.info(T["note"])
