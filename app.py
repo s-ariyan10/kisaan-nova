@@ -66,6 +66,20 @@ def geocode_city(city_name):
         return r["latitude"], r["longitude"], f"{r.get('name')}, {r.get('admin1', '')}, {r.get('country', '')}"
     return None, None, None
 
+def reverse_geocode(lat, lon):
+    try:
+        url = "https://nominatim.openstreetmap.org/reverse"
+        headers = {"User-Agent": "SmartCropAdvisor/1.0"}
+        res = requests.get(url, params={"lat": lat, "lon": lon, "format": "json"}, headers=headers, timeout=8)
+        res.raise_for_status()
+        addr = res.json().get("address", {})
+        place = addr.get("village") or addr.get("town") or addr.get("city") or addr.get("county") or "Detected Location"
+        state = addr.get("state", "")
+        country = addr.get("country", "")
+        return ", ".join([p for p in [place, state, country] if p])
+    except Exception:
+        return f"GPS ({lat:.4f}, {lon:.4f})"
+
 def get_weather_outlook(lat, lon):
     """Fetches recent 7-day forecast from Open-Meteo and estimates a 4–5 month seasonal outlook."""
     try:
@@ -149,10 +163,24 @@ st.caption("Built for farmers—no soil lab report needed. Enter your location a
 
 with st.sidebar:
     st.header("1. Your Farmland")
-    loc_mode = st.radio("How do you want to set location?", ["Search City / District", "Enter GPS Coordinates"])
+    loc_mode = st.radio(
+        "How do you want to set location?",
+        ["📍 Use My Exact GPS Location", "🔍 Search City / District", "🧭 Enter GPS Coordinates"],
+    )
 
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
-    if loc_mode == "Search City / District":
+
+    if loc_mode == "📍 Use My Exact GPS Location":
+        st.caption("Click Allow when your browser asks for location permission (works best on mobile or Chrome).")
+        loc_data = get_geolocation()
+        if loc_data and "coords" in loc_data:
+            lat = loc_data["coords"]["latitude"]
+            lon = loc_data["coords"]["longitude"]
+            loc_label = reverse_geocode(lat, lon)
+            st.success(f"Exact Location Found:\n{loc_label}\n({lat:.4f}, {lon:.4f})")
+        else:
+            st.info("Waiting for GPS permission... If blocked, switch to 'Search City / District'.")
+    elif loc_mode == "🔍 Search City / District":
         city_input = st.text_input("Enter town, district, or city", value="Kolkata")
         if city_input:
             found_lat, found_lon, found_name = geocode_city(city_input)
@@ -164,8 +192,7 @@ with st.sidebar:
     else:
         lat = st.number_input("Latitude", value=22.44, format="%.4f")
         lon = st.number_input("Longitude", value=88.43, format="%.4f")
-        loc_label = f"GPS ({lat:.2f}, {lon:.2f})"
-
+        loc_label = reverse_geocode(lat, lon)
     st.header("2. Land Area")
     area_val = st.number_input("Area", min_value=0.1, value=2.0, step=0.5)
     area_unit = st.selectbox("Unit", ["Acres", "Hectares", "Bigha (approx 0.33 acre)"])
