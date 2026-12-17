@@ -74,13 +74,41 @@ def reverse_geocode(lat, lon):
     try:
         url = "https://nominatim.openstreetmap.org/reverse"
         headers = {"User-Agent": "SmartCropAdvisor/1.0"}
-        res = requests.get(url, params={"lat": lat, "lon": lon, "format": "json"}, headers=headers, timeout=8)
+        # zoom=18 gives the finest detail: locality, neighbourhood, quarter, suburb, village
+        params = {
+            "lat": round(lat, 5),
+            "lon": round(lon, 5),
+            "format": "json",
+            "zoom": 18,
+            "addressdetails": 1,
+        }
+        res = requests.get(url, params=params, headers=headers, timeout=8)
         res.raise_for_status()
         addr = res.json().get("address", {})
-        place = addr.get("village") or addr.get("town") or addr.get("city") or addr.get("county") or "Detected Location"
+
+        locality = (
+            addr.get("locality")
+            or addr.get("quarter")
+            or addr.get("neighbourhood")
+            or addr.get("suburb")
+            or addr.get("residential")
+            or addr.get("hamlet")
+            or addr.get("village")
+        )
+        town_or_city = (
+            addr.get("town")
+            or addr.get("city")
+            or addr.get("municipality")
+            or addr.get("county")
+        )
+        district = addr.get("state_district") or ""
         state = addr.get("state", "")
-        country = addr.get("country", "")
-        return ", ".join([p for p in [place, state, country] if p])
+
+        parts = []
+        for p in [locality, town_or_city, district, state]:
+            if p and p not in parts:
+                parts.append(p)
+        return ", ".join(parts) if parts else f"GPS ({lat:.4f}, {lon:.4f})"
     except Exception:
         return f"GPS ({lat:.4f}, {lon:.4f})"
 
@@ -274,14 +302,14 @@ with st.sidebar:
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
 
     if loc_mode == "🗺️ Pick Location on Map":
-        st.caption("Use the search box inside the map OR click/drag the pin directly onto your field.")
+        st.caption("Click **Open Interactive Map** in the main area, pick your spot, and press **Confirm This Location**.")
         if "map_lat" not in st.session_state:
             st.session_state.map_lat = 22.44
             st.session_state.map_lon = 88.43
         lat = st.session_state.map_lat
         lon = st.session_state.map_lon
         loc_label = reverse_geocode(lat, lon)
-        st.success(f"Pinned Location:\n{loc_label}\n({lat:.4f}, {lon:.4f})")
+        st.success(f"Confirmed Location:\n{loc_label}\n({lat:.4f}, {lon:.4f})")
     elif loc_mode == "📍 Use My Exact GPS Location":
         st.caption("Click Allow when your browser asks for location permission (works best on mobile or Chrome).")
         loc_data = get_geolocation()
@@ -339,75 +367,95 @@ with st.sidebar:
     run_btn = st.button("Analyze My Farmland", type="primary", use_container_width=True)
 
 if loc_mode == "🗺️ Pick Location on Map":
-    st.subheader("🗺️ Search, Drag, or Tap Your Farmland")
-    st.caption("Use the search box inside the map, switch between Satellite & Roads (top-right icon), or click/drag the pin directly onto your field.")
+    if "show_map" not in st.session_state:
+        st.session_state.show_map = False
+    if "pending_lat" not in st.session_state:
+        st.session_state.pending_lat = st.session_state.map_lat
+        st.session_state.pending_lon = st.session_state.map_lon
 
-    m = folium.Map(
-        location=[lat, lon],
-        zoom_start=13,
-        tiles=None,
-        prefer_canvas=True,
-    )
+    c_open, c_close = st.columns([2, 1])
+    with c_open:
+        if st.button(
+            "🗺️ Open Interactive Map" if not st.session_state.show_map else "🔄 Reload Map View",
+            use_container_width=True,
+        ):
+            st.session_state.show_map = True
+            st.rerun()
+    with c_close:
+        if st.session_state.show_map and st.button("Hide Map", use_container_width=True):
+            st.session_state.show_map = False
+            st.rerun()
 
-    folium.TileLayer(
-        tiles="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
-        attr="Google",
-        name="🛰️ Satellite + Area Labels",
-        overlay=False,
-        control=True,
-    ).add_to(m)
+    if st.session_state.show_map:
+        st.subheader("🗺️ Search, Click, or Drag Pin to Your Farmland")
+        st.caption("1) Click/search your exact spot on the map.  2) Press **Confirm This Location** below to lock it in and fetch soil/weather data.")
 
-    folium.TileLayer(
-        tiles="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-        attr="Google",
-        name="🗺️ Google Roads",
-        overlay=False,
-        control=True,
-    ).add_to(m)
+        m = folium.Map(
+            location=[st.session_state.pending_lat, st.session_state.pending_lon],
+            zoom_start=13,
+            tiles=None,
+            prefer_canvas=True,
+        )
 
-    Geocoder(
-        collapsed=False,
-        position="topleft",
-        add_marker=False,
-        zoom=14,
-    ).add_to(m)
+        folium.TileLayer(
+            tiles="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+            attr="Google",
+            name="🛰️ Satellite + Area Labels",
+            overlay=False,
+            control=True,
+        ).add_to(m)
 
-    folium.LayerControl(position="topright").add_to(m)
+        folium.TileLayer(
+            tiles="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+            attr="Google",
+            name="🗺️ Google Roads",
+            overlay=False,
+            control=True,
+        ).add_to(m)
 
-    folium.Marker(
-        [lat, lon],
-        popup=loc_label,
-        tooltip="Drag me or click anywhere on the map",
-        draggable=True,
-        icon=folium.Icon(color="green", icon="leaf"),
-    ).add_to(m)
+        Geocoder(
+            collapsed=False,
+            position="topleft",
+            add_marker=False,
+            zoom=14,
+        ).add_to(m)
 
-    map_data = st_folium(
-        m,
-        height=460,
-        use_container_width=True,
-        key="farmland_google_map",
-        returned_objects=["last_clicked", "last_geocoder_result", "last_object_clicked"],
-    )
+        folium.LayerControl(position="topright").add_to(m)
 
-    new_lat, new_lon = None, None
+        folium.Marker(
+            [st.session_state.pending_lat, st.session_state.pending_lon],
+            tooltip="Pending Pin (click anywhere to move)",
+            draggable=True,
+            icon=folium.Icon(color="green", icon="leaf"),
+        ).add_to(m)
 
-    if map_data and map_data.get("last_geocoder_result"):
-        center = map_data["last_geocoder_result"].get("center")
-        if center:
-            new_lat, new_lon = center["lat"], center["lng"]
+        map_data = st_folium(
+            m,
+            height=460,
+            use_container_width=True,
+            key="farmland_google_map",
+            returned_objects=["last_clicked", "last_geocoder_result"],
+        )
 
-    if map_data and map_data.get("last_clicked"):
-        new_lat = map_data["last_clicked"]["lat"]
-        new_lon = map_data["last_clicked"]["lng"]
+        if map_data and map_data.get("last_geocoder_result"):
+            center = map_data["last_geocoder_result"].get("center")
+            if center:
+                st.session_state.pending_lat = center["lat"]
+                st.session_state.pending_lon = center["lng"]
 
-    if new_lat is not None and (
-        abs(new_lat - st.session_state.map_lat) > 0.0005
-        or abs(new_lon - st.session_state.map_lon) > 0.0005
-    ):
-        st.session_state.map_lat = new_lat
-        st.session_state.map_lon = new_lon
-        st.rerun()
+        if map_data and map_data.get("last_clicked"):
+            st.session_state.pending_lat = map_data["last_clicked"]["lat"]
+            st.session_state.pending_lon = map_data["last_clicked"]["lng"]
+
+        p_lat = st.session_state.pending_lat
+        p_lon = st.session_state.pending_lon
+        st.info(f"📌 Pending coordinates: **{p_lat:.5f}, {p_lon:.5f}** — click below to confirm & load soil data.")
+
+        if st.button("✅ Confirm This Location", type="primary", use_container_width=True):
+            st.session_state.map_lat = p_lat
+            st.session_state.map_lon = p_lon
+            st.session_state.show_map = False
+            st.rerun()
 
 if run_btn:
     with st.spinner("Fetching weather outlook, SoilGrids data, and analyzing crops..."):
