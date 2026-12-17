@@ -645,7 +645,7 @@ if loc_mode == "🗺️ Pick Location on Map":
     if st.session_state.show_map:
         st.subheader("🗺️ Search or Drag Map Under the Red Pin")
         st.caption(
-            "1) Use the **search bar inside the map** or drag freely—the red pin stays locked in the center. "
+            "1) Type 3+ letters in the **search bar inside the map** to pick a village/town from the live dropdown, or drag freely. "
             "2) Click **Copy** or enter the coordinates shown in the dark pill below and click **Confirm This Location**."
         )
 
@@ -662,11 +662,14 @@ if loc_mode == "🗺️ Pick Location on Map":
           <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
           <style>
             html, body, #map {{ height: 100%; width: 100%; margin: 0; padding: 0; font-family: sans-serif; }}
-            .search-wrap {{
+            .search-container {{
               position: absolute;
               top: 12px;
               left: 54px;
               z-index: 1000;
+              width: 265px;
+            }}
+            .search-wrap {{
               display: flex;
               gap: 6px;
               background: #fff;
@@ -679,7 +682,8 @@ if loc_mode == "🗺️ Pick Location on Map":
               border-radius: 6px;
               padding: 6px 10px;
               font-size: 13px;
-              width: 190px;
+              flex: 1;
+              min-width: 0;
               outline: none;
               color: #111;
             }}
@@ -694,6 +698,30 @@ if loc_mode == "🗺️ Pick Location on Map":
               cursor: pointer;
             }}
             .search-wrap button:hover {{ background: #15803d; }}
+            .suggestions {{
+              margin-top: 4px;
+              background: #fff;
+              border-radius: 8px;
+              box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+              max-height: 210px;
+              overflow-y: auto;
+              display: none;
+            }}
+            .suggestion-item {{
+              padding: 8px 10px;
+              font-size: 12.5px;
+              color: #111;
+              cursor: pointer;
+              border-bottom: 1px solid #f3f4f6;
+            }}
+            .suggestion-item:last-child {{ border-bottom: none; }}
+            .suggestion-item:hover {{ background: #f0fdf4; }}
+            .suggestion-sub {{
+              display: block;
+              font-size: 11px;
+              color: #6b7280;
+              margin-top: 2px;
+            }}
             .center-pin {{
               position: absolute;
               top: 50%;
@@ -734,9 +762,12 @@ if loc_mode == "🗺️ Pick Location on Map":
           </style>
         </head>
         <body>
-          <div class="search-wrap">
-            <input type="text" id="searchInput" placeholder="Search village, town, city..." />
-            <button onclick="searchPlace()">Go</button>
+          <div class="search-container">
+            <div class="search-wrap">
+              <input type="text" id="searchInput" placeholder="Search village, town, city..." autocomplete="off" />
+              <button onclick="searchPlace()">Go</button>
+            </div>
+            <div id="suggestions" class="suggestions"></div>
           </div>
           <div id="map"></div>
           <div class="center-pin">📍</div>
@@ -769,26 +800,87 @@ if loc_mode == "🗺️ Pick Location on Map":
               setTimeout(function() {{ btn.innerText = 'Copy'; }}, 1500);
             }}
 
-            async function searchPlace() {{
-              var q = document.getElementById('searchInput').value.trim();
-              if (!q) return;
+            var inputEl = document.getElementById('searchInput');
+            var suggBox = document.getElementById('suggestions');
+            var debounceTimer = null;
+
+            inputEl.addEventListener('input', function() {{
+              clearTimeout(debounceTimer);
+              var q = inputEl.value.trim();
+              if (q.length < 3) {{
+                suggBox.style.display = 'none';
+                suggBox.innerHTML = '';
+                return;
+              }}
+              debounceTimer = setTimeout(function() {{ fetchSuggestions(q); }}, 300);
+            }});
+
+            async function fetchSuggestions(q) {{
               try {{
-                var res = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=1&language=en&format=json');
+                var res = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=6&lang=en');
                 var data = await res.json();
-                if (data.results && data.results.length > 0) {{
-                  var r = data.results[0];
+                suggBox.innerHTML = '';
+                if (data.features && data.features.length > 0) {{
+                  data.features.forEach(function(f) {{
+                    var p = f.properties || {{}};
+                    var coords = f.geometry.coordinates; // [lon, lat]
+                    var title = p.name || p.city || p.county || 'Location';
+                    var sub = [p.district, p.county, p.state, p.country].filter(Boolean).join(', ');
+                    var div = document.createElement('div');
+                    div.className = 'suggestion-item';
+                    div.innerHTML = '<strong>' + title + '</strong>' + (sub ? '<span class="suggestion-sub">' + sub + '</span>' : '');
+                    div.onclick = function() {{
+                      map.setView([coords[1], coords[0]], 15);
+                      updateCoords();
+                      inputEl.value = title + (p.state ? ', ' + p.state : '');
+                      suggBox.style.display = 'none';
+                    }};
+                    suggBox.appendChild(div);
+                  }});
+                  suggBox.style.display = 'block';
+                }} else {{
+                  suggBox.style.display = 'none';
+                }}
+              }} catch (e) {{
+                suggBox.style.display = 'none';
+              }}
+            }}
+
+            async function searchPlace() {{
+              var q = inputEl.value.trim();
+              if (!q) return;
+              suggBox.style.display = 'none';
+              try {{
+                // 1. Try Photon first (better for smaller villages)
+                var res = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=1&lang=en');
+                var data = await res.json();
+                if (data.features && data.features.length > 0) {{
+                  var c = data.features[0].geometry.coordinates;
+                  map.setView([c[1], c[0]], 15);
+                  updateCoords();
+                  return;
+                }}
+                // 2. Fallback to Open-Meteo
+                var res2 = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=1&language=en&format=json');
+                var data2 = await res2.json();
+                if (data2.results && data2.results.length > 0) {{
+                  var r = data2.results[0];
                   map.setView([r.latitude, r.longitude], 14);
                   updateCoords();
                 }} else {{
-                  alert('Place not found. Try a nearby town or district name.');
+                  alert('Place not found. Try adding the district or state name.');
                 }}
               }} catch (e) {{
                 alert('Search error. Please try again.');
               }}
             }}
 
-            document.getElementById('searchInput').addEventListener('keydown', function(e) {{
+            inputEl.addEventListener('keydown', function(e) {{
               if (e.key === 'Enter') searchPlace();
+            }});
+
+            map.on('click', function() {{
+              suggBox.style.display = 'none';
             }});
           </script>
         </body>
