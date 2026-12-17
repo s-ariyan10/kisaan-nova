@@ -1,13 +1,11 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import numpy as np
 import pandas as pd
 import requests
 from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
 from streamlit_js_eval import get_geolocation
-import folium
-from streamlit_folium import st_folium
-from folium.plugins import Geocoder
 
 st.set_page_config(page_title="Smart Crop Advisor", page_icon="🌱", layout="wide")
 
@@ -311,7 +309,7 @@ with st.sidebar:
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
 
     if loc_mode == "🗺️ Pick Location on Map":
-        st.caption("Click **Open Interactive Map** in the main area, drag/search your spot, and press **Confirm This Location**.")
+        st.caption("Click **Open Smooth Interactive Map** in the main area, drag under the pin, enter the live coordinates shown on the pill, and press **Confirm This Location**.")
         if "map_lat" not in st.session_state:
             st.session_state.map_lat = 22.44
             st.session_state.map_lon = 88.43
@@ -381,14 +379,11 @@ with st.sidebar:
 if loc_mode == "🗺️ Pick Location on Map":
     if "show_map" not in st.session_state:
         st.session_state.show_map = False
-    if "pending_lat" not in st.session_state:
-        st.session_state.pending_lat = st.session_state.map_lat
-        st.session_state.pending_lon = st.session_state.map_lon
 
     c_open, c_close = st.columns([2, 1])
     with c_open:
         if st.button(
-            "🗺️ Open Interactive Map" if not st.session_state.show_map else "🔄 Reload Map View",
+            "🗺️ Open Smooth Interactive Map" if not st.session_state.show_map else "🔄 Reload Map View",
             use_container_width=True,
         ):
             st.session_state.show_map = True
@@ -399,73 +394,88 @@ if loc_mode == "🗺️ Pick Location on Map":
             st.rerun()
 
     if st.session_state.show_map:
-        st.subheader("🗺️ Drag the Map Under the Pin (Swiggy / Rapido Style)")
-        st.caption("Pan or search any place—the pin always stays visible in the center. Click **Confirm This Location** when it's over your farmland.")
+        st.subheader("🗺️ Drag the Map Under the Red Pin (Swiggy / Rapido Style)")
+        st.caption("1) Drag/zoom smoothly—the pin stays locked in the center and coordinates update live.  2) Copy the coordinates into the box below and click **Confirm This Location**.")
 
-        m = folium.Map(
-            location=[st.session_state.pending_lat, st.session_state.pending_lon],
-            zoom_start=15,
-            tiles=None,
-            prefer_canvas=True,
-        )
+        start_lat = st.session_state.map_lat
+        start_lon = st.session_state.map_lon
 
-        folium.TileLayer(
-            tiles="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
-            attr="Google",
-            name="🛰️ Satellite + Area Labels",
-            overlay=False,
-            control=True,
-        ).add_to(m)
+        map_html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+          <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+          <style>
+            html, body, #map {{ height: 100%; width: 100%; margin: 0; padding: 0; font-family: sans-serif; }}
+            .center-pin {{
+              position: absolute;
+              top: 50%;
+              left: 50%;
+              transform: translate(-50%, -100%);
+              z-index: 1000;
+              pointer-events: none;
+              font-size: 38px;
+              filter: drop-shadow(0 3px 4px rgba(0,0,0,0.45));
+            }}
+            .coord-box {{
+              position: absolute;
+              bottom: 14px;
+              left: 50%;
+              transform: translateX(-50%);
+              z-index: 1000;
+              background: rgba(17, 24, 39, 0.9);
+              color: #fff;
+              padding: 8px 16px;
+              border-radius: 999px;
+              font-size: 14px;
+              font-weight: 600;
+              box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+              white-space: nowrap;
+            }}
+          </style>
+        </head>
+        <body>
+          <div id="map"></div>
+          <div class="center-pin">📍</div>
+          <div class="coord-box" id="coords">{start_lat:.5f}, {start_lon:.5f}</div>
+          <script>
+            var map = L.map('map', {{ zoomControl: true }}).setView([{start_lat}, {start_lon}], 15);
+            var hybrid = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={{x}}&y={{y}}&z={{z}}', {{
+              maxZoom: 20, attribution: 'Google'
+            }}).addTo(map);
+            var roads = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={{x}}&y={{y}}&z={{z}}', {{
+              maxZoom: 20, attribution: 'Google'
+            }});
+            L.control.layers({{ 'Satellite + Labels': hybrid, 'Google Roads': roads }}).addTo(map);
 
-        folium.TileLayer(
-            tiles="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-            attr="Google",
-            name="🗺️ Google Roads",
-            overlay=False,
-            control=True,
-        ).add_to(m)
+            function updateCoords() {{
+              var c = map.getCenter();
+              document.getElementById('coords').innerText = c.lat.toFixed(5) + ', ' + c.lng.toFixed(5);
+            }}
+            map.on('move', updateCoords);
+            map.on('zoom', updateCoords);
+          </script>
+        </body>
+        </html>
+        """
+        components.html(map_html, height=460)
 
-        Geocoder(
-            collapsed=False,
-            position="topleft",
-            add_marker=False,
-            zoom=15,
-        ).add_to(m)
-
-        folium.LayerControl(position="topright").add_to(m)
-
-        folium.Marker(
-            [st.session_state.pending_lat, st.session_state.pending_lon],
-            tooltip="Current center pin",
-            icon=folium.Icon(color="red", icon="map-marker"),
-        ).add_to(m)
-
-        map_data = st_folium(
-            m,
-            height=460,
-            use_container_width=True,
-            key="farmland_center_map",
-            returned_objects=["center", "last_geocoder_result"],
-        )
-
-        if map_data:
-            if map_data.get("last_geocoder_result") and map_data["last_geocoder_result"].get("center"):
-                c = map_data["last_geocoder_result"]["center"]
-                st.session_state.pending_lat = c["lat"]
-                st.session_state.pending_lon = c["lng"]
-            elif map_data.get("center"):
-                st.session_state.pending_lat = map_data["center"]["lat"]
-                st.session_state.pending_lon = map_data["center"]["lng"]
-
-        p_lat = st.session_state.pending_lat
-        p_lon = st.session_state.pending_lon
-        st.info(f"📍 Selected coordinates: **{p_lat:.5f}, {p_lon:.5f}** — click below to lock it in.")
-
-        if st.button("✅ Confirm This Location", type="primary", use_container_width=True):
-            st.session_state.map_lat = p_lat
-            st.session_state.map_lon = p_lon
-            st.session_state.show_map = False
-            st.rerun()
+        col_lat, col_lon, col_btn = st.columns([1.2, 1.2, 1.2])
+        with col_lat:
+            new_lat = st.number_input("Latitude (from pill above)", value=float(start_lat), format="%.5f")
+        with col_lon:
+            new_lon = st.number_input("Longitude (from pill above)", value=float(start_lon), format="%.5f")
+        with col_btn:
+            st.write("")
+            st.write("")
+            if st.button("✅ Confirm This Location", type="primary", use_container_width=True):
+                st.session_state.map_lat = new_lat
+                st.session_state.map_lon = new_lon
+                st.session_state.show_map = False
+                st.rerun()
 
 if run_btn:
     with st.spinner("Fetching weather outlook, SoilGrids data, and analyzing crops..."):
