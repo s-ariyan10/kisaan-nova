@@ -274,7 +274,7 @@ with st.sidebar:
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
 
     if loc_mode == "🗺️ Pick Location on Map":
-        st.caption("Use the search box inside the map OR click anywhere to drop your pin.")
+        st.caption("Use the search box inside the map OR click/drag the pin directly onto your field.")
         if "map_lat" not in st.session_state:
             st.session_state.map_lat = 22.44
             st.session_state.map_lon = 88.43
@@ -339,31 +339,55 @@ with st.sidebar:
     run_btn = st.button("Analyze My Farmland", type="primary", use_container_width=True)
 
 if loc_mode == "🗺️ Pick Location on Map":
-    st.subheader("🗺️ Search or Tap Your Farmland on the Map")
-    st.caption("Use the search box inside the map OR click anywhere to drop your pin. Panning and zooming won't reload the page.")
+    st.subheader("🗺️ Search, Drag, or Tap Your Farmland")
+    st.caption("Use the search box inside the map, switch between Satellite & Roads (top-right icon), or click/drag the pin directly onto your field.")
 
-    m = folium.Map(location=[lat, lon], zoom_start=12)
+    m = folium.Map(
+        location=[lat, lon],
+        zoom_start=13,
+        tiles=None,
+        prefer_canvas=True,
+    )
+
+    folium.TileLayer(
+        tiles="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+        attr="Google",
+        name="🛰️ Satellite + Area Labels",
+        overlay=False,
+        control=True,
+    ).add_to(m)
+
+    folium.TileLayer(
+        tiles="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+        attr="Google",
+        name="🗺️ Google Roads",
+        overlay=False,
+        control=True,
+    ).add_to(m)
 
     Geocoder(
         collapsed=False,
         position="topleft",
         add_marker=False,
-        zoom=13,
+        zoom=14,
     ).add_to(m)
+
+    folium.LayerControl(position="topright").add_to(m)
 
     folium.Marker(
         [lat, lon],
         popup=loc_label,
-        tooltip="Selected Farmland",
+        tooltip="Drag me or click anywhere on the map",
+        draggable=True,
         icon=folium.Icon(color="green", icon="leaf"),
     ).add_to(m)
 
     map_data = st_folium(
         m,
-        height=420,
+        height=460,
         use_container_width=True,
-        key="farmland_map",
-        returned_objects=["last_clicked", "last_geocoder_result"],
+        key="farmland_google_map",
+        returned_objects=["last_clicked", "last_geocoder_result", "last_object_clicked"],
     )
 
     new_lat, new_lon = None, None
