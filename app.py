@@ -80,6 +80,82 @@ def reverse_geocode(lat, lon):
     except Exception:
         return f"GPS ({lat:.4f}, {lon:.4f})"
 
+def classify_soil_texture(clay, sand, silt):
+    """Simple USDA-style texture label from SoilGrids % values."""
+    if clay >= 40:
+        return "Clayey (Heavy)"
+    if sand >= 70:
+        return "Sandy (Light)"
+    if clay >= 27 and sand < 45:
+        return "Clay Loam"
+    if sand >= 50 and clay < 20:
+        return "Sandy Loam"
+    if silt >= 50:
+        return "Silt Loam"
+    return "Loamy (Balanced)"
+
+@st.cache_data(ttl=86400)
+def get_soilgrids_profile(lat, lon):
+    """Fetches topsoil (0–5 cm) properties from ISRIC SoilGrids REST API."""
+    try:
+        url = "https://rest.isric.org/soilgrids/v2.0/properties/query"
+        params = [
+            ("lat", lat),
+            ("lon", lon),
+            ("property", "phh2o"),
+            ("property", "nitrogen"),
+            ("property", "soc"),
+            ("property", "clay"),
+            ("property", "sand"),
+            ("property", "silt"),
+            ("property", "cec"),
+            ("property", "bdod"),
+            ("depth", "0-5cm"),
+            ("value", "mean"),
+        ]
+        res = requests.get(url, params=params, timeout=10)
+        res.raise_for_status()
+        layers = res.json().get("properties", {}).get("layers", [])
+
+        raw = {}
+        for layer in layers:
+            name = layer["name"]
+            val = layer["depths"][0]["values"].get("mean")
+            if val is not None:
+                raw[name] = val
+
+        if not raw:
+            return None, False
+
+        # Unit conversions per ISRIC SoilGrids documentation
+        ph = round(raw["phh2o"] / 10.0, 1) if "phh2o" in raw else None
+        n_g_kg = round(raw["nitrogen"] / 100.0, 2) if "nitrogen" in raw else None
+        soc_g_kg = round(raw["soc"] / 10.0, 1) if "soc" in raw else None
+        clay_pct = round(raw["clay"] / 10.0, 1) if "clay" in raw else 0.0
+        sand_pct = round(raw["sand"] / 10.0, 1) if "sand" in raw else 0.0
+        silt_pct = round(raw["silt"] / 10.0, 1) if "silt" in raw else 0.0
+        cec = round(raw["cec"] / 10.0, 1) if "cec" in raw else None
+        bulk_density = round(raw["bdod"] / 100.0, 2) if "bdod" in raw else None
+
+        # Map SoilGrids nitrogen (g/kg) roughly into the dataset's N scale (~20–140)
+        est_n_index = int(np.clip(n_g_kg * 35, 20, 140)) if n_g_kg is not None else None
+
+        profile = {
+            "ph": ph,
+            "n_g_kg": n_g_kg,
+            "est_n_index": est_n_index,
+            "soc_g_kg": soc_g_kg,
+            "clay_pct": clay_pct,
+            "sand_pct": sand_pct,
+            "silt_pct": silt_pct,
+            "cec": cec,
+            "bulk_density": bulk_density,
+            "texture": classify_soil_texture(clay_pct, sand_pct, silt_pct),
+        }
+        return profile, True
+    except Exception:
+        return None, False
+
 def get_weather_outlook(lat, lon):
     """Fetches recent 7-day forecast from Open-Meteo and estimates a 4–5 month seasonal outlook."""
     try:
@@ -133,17 +209,17 @@ def explain_crop(crop, user_vals):
     if 0.65 <= r_ratio <= 1.45:
         suitable_reasons.append(f"Estimated seasonal rainfall ({user_vals['rainfall']} mm) fits water needs (~{ideal['rainfall']:.0f} mm).")
     elif r_ratio < 0.65:
-        risk_reasons.append(f"Water shortage risk: estimated rainfall ({user_vals['rainfall']} mm) is below typical need (~{ideal['rainfall']:.0f} mm); irrigation will be needed.")
+        risk_reasons.append(f"Water shortage risk: estimated rainfall ({user_vals['rainfall']} mm) is below typical need (~{ideal['rainfall']:.0f} mm); irrigation will likely be needed.")
     else:
         risk_reasons.append(f"Excess moisture risk: expected rainfall ({user_vals['rainfall']} mm) is above ideal (~{ideal['rainfall']:.0f} mm); ensure good drainage.")
 
     # Soil pH check
     p_diff = user_vals["ph"] - ideal["ph"]
     if abs(p_diff) <= 0.8:
-        suitable_reasons.append(f"Regional soil pH ({user_vals['ph']}) is well-suited (~{ideal['ph']:.1f}).")
+        suitable_reasons.append(f"Soil pH ({user_vals['ph']}) is well-suited (~{ideal['ph']:.1f}).")
     else:
         side = "more alkaline" if p_diff > 0 else "more acidic"
-        risk_reasons.append(f"Soil pH gap: regional soil ({user_vals['ph']}) is {side} than ideal (~{ideal['ph']:.1f}).")
+        risk_reasons.append(f"Soil pH gap: soil ({user_vals['ph']}) is {side} than ideal (~{ideal['ph']:.1f}).")
 
     # Nutrient check
     low_nutrients = []
@@ -151,9 +227,9 @@ def explain_crop(crop, user_vals):
         if user_vals[n_key] < ideal[n_key] * 0.75:
             low_nutrients.append(n_name)
     if low_nutrients:
-        risk_reasons.append(f"Soil nutrient risk: regional baseline may be low in {', '.join(low_nutrients)}; light fertilizer supplementation recommended.")
+        risk_reasons.append(f"Soil nutrient risk: baseline may be low in {', '.join(low_nutrients)}; light fertilizer supplementation recommended.")
     else:
-        suitable_reasons.append("Regional soil nutrient baseline (N-P-K) is adequate for this crop.")
+        suitable_reasons.append("Soil nutrient baseline (N-P-K) is adequate for this crop.")
 
     return suitable_reasons, risk_reasons
 
@@ -193,6 +269,7 @@ with st.sidebar:
         lat = st.number_input("Latitude", value=22.44, format="%.4f")
         lon = st.number_input("Longitude", value=88.43, format="%.4f")
         loc_label = reverse_geocode(lat, lon)
+
     st.header("2. Land Area")
     area_val = st.number_input("Area", min_value=0.1, value=2.0, step=0.5)
     area_unit = st.selectbox("Unit", ["Acres", "Hectares", "Bigha (approx 0.33 acre)"])
@@ -203,19 +280,33 @@ with st.sidebar:
     else:
         acres = area_val
 
-    st.header("3. Regional Soil Zone")
-    region = st.selectbox("Select closest region", list(REGIONAL_SOIL.keys()))
+    st.header("3. Soil Profile (Auto-Detected)")
+    region = st.selectbox("Fallback Regional Soil Zone", list(REGIONAL_SOIL.keys()))
     soil = REGIONAL_SOIL[region]
-    st.caption("Optional: adjust if you know your soil pH.")
-    custom_ph = st.slider("Soil pH (auto-estimated)", 4.5, 9.0, float(soil["ph"]), 0.1)
+
+    sg_data, sg_ok = get_soilgrids_profile(lat, lon)
+    if sg_ok and sg_data["ph"] is not None:
+        st.success(f"SoilGrids Satellite Data Loaded — **{sg_data['texture']}**")
+        st.caption(
+            f"pH: {sg_data['ph']} | Organic Carbon: {sg_data['soc_g_kg']} g/kg | "
+            f"Clay/Sand/Silt: {sg_data['clay_pct']}% / {sg_data['sand_pct']}% / {sg_data['silt_pct']}%"
+        )
+        default_ph = float(sg_data["ph"])
+        soil_n = sg_data["est_n_index"] if sg_data["est_n_index"] is not None else soil["N"]
+    else:
+        st.caption("Using regional baseline (SoilGrids API unavailable).")
+        default_ph = float(soil["ph"])
+        soil_n = soil["N"]
+
+    custom_ph = st.slider("Soil pH (adjust if you have a lab/meter reading)", 4.5, 9.0, default_ph, 0.1)
 
     run_btn = st.button("Analyze My Farmland", type="primary", use_container_width=True)
 
 if run_btn:
-    with st.spinner("Fetching weather outlook and analyzing crops..."):
+    with st.spinner("Fetching weather outlook, SoilGrids data, and analyzing crops..."):
         avg_temp, humidity, est_rainfall, api_ok = get_weather_outlook(lat, lon)
         user_vals = {
-            "N": soil["N"],
+            "N": soil_n,
             "P": soil["P"],
             "K": soil["K"],
             "temperature": avg_temp,
@@ -241,8 +332,20 @@ if run_btn:
     c3.metric("Est. 4–5 Mo Rainfall", f"{est_rainfall} mm")
     c4.metric("Land Area", f"{acres:.2f} acres")
 
+    if sg_ok:
+        st.markdown("#### 🪨 Topsoil Profile (ISRIC SoilGrids, 0–5 cm)")
+        s1, s2, s3, s4 = st.columns(4)
+        s1.metric("Soil Texture", sg_data["texture"])
+        s2.metric("Organic Carbon", f"{sg_data['soc_g_kg']} g/kg" if sg_data["soc_g_kg"] is not None else "N/A")
+        s3.metric("Nitrogen (Total)", f"{sg_data['n_g_kg']} g/kg" if sg_data["n_g_kg"] is not None else "N/A")
+        s4.metric("CEC (Fertility)", f"{sg_data['cec']} cmol/kg" if sg_data["cec"] is not None else "N/A")
+        st.caption(
+            f"Composition: Clay {sg_data['clay_pct']}% · Sand {sg_data['sand_pct']}% · Silt {sg_data['silt_pct']}% "
+            f"· Bulk Density: {sg_data['bulk_density']} g/cm³  |  Phosphorus (P) & Potassium (K) use regional baselines."
+        )
+
     if api_ok:
-        st.caption("Weather source: Open-Meteo API | Soil baseline: ISRIC SoilGrids regional estimates | Crop rules: FAO ECOCROP reference | Market prices: AGMARKNET averages")
+        st.caption("Weather source: Open-Meteo API | Soil baseline: ISRIC SoilGrids | Market prices: AGMARKNET averages")
     else:
         st.warning("Could not reach Open-Meteo live API; using seasonal regional defaults.")
 
@@ -295,4 +398,4 @@ if run_btn:
 
     st.info("Note: Market prices, yields, and soil baselines are approximate estimates for decision support. Always check your local mandi (AGMARKNET) and local agricultural officer before final sowing.")
 else:
-    st.info("👈 Set your **Location**, **Land Area**, and **Regional Soil Zone** on the left sidebar, then click **Analyze My Farmland**.")
+    st.info("👈 Set your **Location**, **Land Area**, and **Soil Profile** on the left sidebar, then click **Analyze My Farmland**.")
