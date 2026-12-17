@@ -7,6 +7,7 @@ from sklearn.ensemble import RandomForestClassifier
 from streamlit_js_eval import get_geolocation
 import folium
 from streamlit_folium import st_folium
+from folium.plugins import Geocoder
 
 st.set_page_config(page_title="Smart Crop Advisor", page_icon="🌱", layout="wide")
 
@@ -68,6 +69,7 @@ def geocode_city(city_name):
         return r["latitude"], r["longitude"], f"{r.get('name')}, {r.get('admin1', '')}, {r.get('country', '')}"
     return None, None, None
 
+@st.cache_data(ttl=86400)
 def reverse_geocode(lat, lon):
     try:
         url = "https://nominatim.openstreetmap.org/reverse"
@@ -96,13 +98,14 @@ def classify_soil_texture(clay, sand, silt):
         return "Silt Loam"
     return "Loamy (Balanced)"
 
+@st.cache_data(ttl=86400)
 def get_soilgrids_profile(lat, lon):
     """Fetches topsoil (0–5 cm) properties from ISRIC SoilGrids REST API."""
     try:
         url = "https://rest.isric.org/soilgrids/v2.0/properties/query"
         params = [
-            ("lat", lat),
-            ("lon", lon),
+            ("lat", round(lat, 4)),
+            ("lon", round(lon, 4)),
             ("property", "phh2o"),
             ("property", "nitrogen"),
             ("property", "soc"),
@@ -271,7 +274,7 @@ with st.sidebar:
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
 
     if loc_mode == "🗺️ Pick Location on Map":
-        st.caption("Click directly on your farmland on the map in the main area to drop a pin.")
+        st.caption("Use the search box inside the map OR click anywhere to drop your pin.")
         if "map_lat" not in st.session_state:
             st.session_state.map_lat = 22.44
             st.session_state.map_lon = 88.43
@@ -336,10 +339,18 @@ with st.sidebar:
     run_btn = st.button("Analyze My Farmland", type="primary", use_container_width=True)
 
 if loc_mode == "🗺️ Pick Location on Map":
-    st.subheader("🗺️ Tap or Click Your Farmland on the Map")
-    st.caption("Zoom in and click anywhere on the map to move the pin. SoilGrids and Weather will update for that spot.")
+    st.subheader("🗺️ Search or Tap Your Farmland on the Map")
+    st.caption("Use the search box inside the map OR click anywhere to drop your pin. Panning and zooming won't reload the page.")
 
-    m = folium.Map(location=[lat, lon], zoom_start=11)
+    m = folium.Map(location=[lat, lon], zoom_start=12)
+
+    Geocoder(
+        collapsed=False,
+        position="topleft",
+        add_marker=False,
+        zoom=13,
+    ).add_to(m)
+
     folium.Marker(
         [lat, lon],
         popup=loc_label,
@@ -347,15 +358,32 @@ if loc_mode == "🗺️ Pick Location on Map":
         icon=folium.Icon(color="green", icon="leaf"),
     ).add_to(m)
 
-    map_data = st_folium(m, height=380, use_container_width=True)
+    map_data = st_folium(
+        m,
+        height=420,
+        use_container_width=True,
+        key="farmland_map",
+        returned_objects=["last_clicked", "last_geocoder_result"],
+    )
+
+    new_lat, new_lon = None, None
+
+    if map_data and map_data.get("last_geocoder_result"):
+        center = map_data["last_geocoder_result"].get("center")
+        if center:
+            new_lat, new_lon = center["lat"], center["lng"]
 
     if map_data and map_data.get("last_clicked"):
-        clicked_lat = map_data["last_clicked"]["lat"]
-        clicked_lon = map_data["last_clicked"]["lng"]
-        if abs(clicked_lat - st.session_state.map_lat) > 0.0001 or abs(clicked_lon - st.session_state.map_lon) > 0.0001:
-            st.session_state.map_lat = clicked_lat
-            st.session_state.map_lon = clicked_lon
-            st.rerun()
+        new_lat = map_data["last_clicked"]["lat"]
+        new_lon = map_data["last_clicked"]["lng"]
+
+    if new_lat is not None and (
+        abs(new_lat - st.session_state.map_lat) > 0.0005
+        or abs(new_lon - st.session_state.map_lon) > 0.0005
+    ):
+        st.session_state.map_lat = new_lat
+        st.session_state.map_lon = new_lon
+        st.rerun()
 
 if run_btn:
     with st.spinner("Fetching weather outlook, SoilGrids data, and analyzing crops..."):
