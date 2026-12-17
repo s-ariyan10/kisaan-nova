@@ -72,40 +72,26 @@ def geocode_city(city_name):
 @st.cache_data(ttl=86400)
 def reverse_geocode(lat, lon):
     try:
-        url = "https://nominatim.openstreetmap.org/reverse"
-        headers = {"User-Agent": "SmartCropAdvisor/1.0"}
-        # zoom=18 gives the finest detail: locality, neighbourhood, quarter, suburb, village
+        url = "https://api.bigdatacloud.net/data/reverse-geocode-client"
         params = {
-            "lat": round(lat, 5),
-            "lon": round(lon, 5),
-            "format": "json",
-            "zoom": 18,
-            "addressdetails": 1,
+            "latitude": round(lat, 5),
+            "longitude": round(lon, 5),
+            "localityLanguage": "en",
         }
-        res = requests.get(url, params=params, headers=headers, timeout=8)
+        res = requests.get(url, params=params, timeout=8)
         res.raise_for_status()
-        addr = res.json().get("address", {})
+        data = res.json()
 
-        locality = (
-            addr.get("locality")
-            or addr.get("quarter")
-            or addr.get("neighbourhood")
-            or addr.get("suburb")
-            or addr.get("residential")
-            or addr.get("hamlet")
-            or addr.get("village")
-        )
-        town_or_city = (
-            addr.get("town")
-            or addr.get("city")
-            or addr.get("municipality")
-            or addr.get("county")
-        )
-        district = addr.get("state_district") or ""
-        state = addr.get("state", "")
+        locality = data.get("locality") or data.get("city") or ""
+        subdivision = data.get("principalSubdivision") or ""
+        district = ""
+        for item in data.get("localityInfo", {}).get("administrative", []):
+            if item.get("adminLevel") == 5 or "district" in item.get("description", "").lower():
+                district = item.get("name", "")
+                break
 
         parts = []
-        for p in [locality, town_or_city, district, state]:
+        for p in [locality, district, subdivision]:
             if p and p not in parts:
                 parts.append(p)
         return ", ".join(parts) if parts else f"GPS ({lat:.4f}, {lon:.4f})"
@@ -309,6 +295,9 @@ with st.sidebar:
         lat = st.session_state.map_lat
         lon = st.session_state.map_lon
         loc_label = reverse_geocode(lat, lon)
+        custom_name = st.text_input("Optional: Edit Locality Name", value=loc_label)
+        if custom_name.strip():
+            loc_label = custom_name.strip()
         st.success(f"Confirmed Location:\n{loc_label}\n({lat:.4f}, {lon:.4f})")
     elif loc_mode == "📍 Use My Exact GPS Location":
         st.caption("Click Allow when your browser asks for location permission (works best on mobile or Chrome).")
