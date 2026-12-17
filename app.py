@@ -156,37 +156,39 @@ def get_soilgrids_profile(lat, lon):
     except Exception:
         return None, False
 
+@st.cache_data(ttl=1800)
 def get_weather_outlook(lat, lon):
     """Fetches recent 7-day forecast from Open-Meteo and estimates a 4–5 month seasonal outlook."""
-    try:
-        url = "https://api.open-meteo.com/v1/forecast"
-        params = {
-            "latitude": lat,
-            "longitude": lon,
-            "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
-            "current": "relative_humidity_2m",
-            "timezone": "auto",
-            "forecast_days": 7,
-        }
-        res = requests.get(url, params=params, timeout=8)
-        res.raise_for_status()
-        data = res.json()
-        tmax = np.mean(data["daily"]["temperature_2m_max"])
-        tmin = np.mean(data["daily"]["temperature_2m_min"])
-        avg_temp = (tmax + tmin) / 2
-        humidity = data.get("current", {}).get("relative_humidity_2m", 68)
-        weekly_rain = np.sum(data["daily"]["precipitation_sum"])
-        # Estimate seasonal 4–5 month rainfall baseline
-        month = datetime.now().month
-        if month in [6, 7, 8, 9]:
-            est_rainfall = max(180.0, weekly_rain * 10)
-        elif month in [10, 11, 12, 1, 2]:
-            est_rainfall = max(55.0, weekly_rain * 6)
-        else:
-            est_rainfall = max(110.0, weekly_rain * 8)
-        return round(avg_temp, 1), round(humidity, 1), round(est_rainfall, 1), True
-    except Exception:
-        return 25.0, 68.0, 120.0, False
+    url = "https://api.open-meteo.com/v1/forecast"
+    params = {
+        "latitude": round(lat, 4),
+        "longitude": round(lon, 4),
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
+        "current": "relative_humidity_2m",
+        "timezone": "auto",
+        "forecast_days": 7,
+    }
+    for attempt in range(2):
+        try:
+            res = requests.get(url, params=params, timeout=15)
+            res.raise_for_status()
+            data = res.json()
+            tmax = np.mean(data["daily"]["temperature_2m_max"])
+            tmin = np.mean(data["daily"]["temperature_2m_min"])
+            avg_temp = (tmax + tmin) / 2
+            humidity = data.get("current", {}).get("relative_humidity_2m", 68)
+            weekly_rain = np.sum(data["daily"]["precipitation_sum"])
+            month = datetime.now().month
+            if month in [6, 7, 8, 9]:
+                est_rainfall = max(180.0, weekly_rain * 10)
+            elif month in [10, 11, 12, 1, 2]:
+                est_rainfall = max(55.0, weekly_rain * 6)
+            else:
+                est_rainfall = max(110.0, weekly_rain * 8)
+            return round(avg_temp, 1), round(humidity, 1), round(est_rainfall, 1), True
+        except Exception:
+            if attempt == 1:
+                return 25.0, 68.0, 120.0, False
 
 def explain_crop(crop, user_vals):
     """Generate plain-language reasons why a crop is suitable or risky."""
