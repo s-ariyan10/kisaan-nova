@@ -251,12 +251,14 @@ def load_bg_base64(image_name="bg.png"):
     try:
         from PIL import Image
         img = Image.open(found).convert("RGB")
-        img.thumbnail((1600, 1600))  # keeps the CSS small and fast
+        img.thumbnail((1600, 1600))
         buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=78, optimize=True)
+        img.save(buf, format="JPEG", quality=82, optimize=True)
         return base64.b64encode(buf.getvalue()).decode(), "jpeg"
     except Exception:
-        return base64.b64encode(found.read_bytes()).decode(), "png"
+        raw = found.read_bytes()
+        mime = "jpeg" if raw[:3] == b"\xff\xd8\xff" else "png"
+        return base64.b64encode(raw).decode(), mime
 
 
 def apply_styles(image_file="bg.png"):
@@ -264,34 +266,38 @@ def apply_styles(image_file="bg.png"):
     bg_css = ""
     if encoded:
         bg_css = f"""
-          .stApp {{
-            background-image: linear-gradient(rgba(255,255,255,0.80), rgba(255,255,255,0.88)),
-                              url("data:image/{mime};base64,{encoded}") !important;
-            background-size: cover !important;
-            background-position: center !important;
-            background-attachment: fixed !important;
+          html, body, .stApp, [data-testid="stAppViewContainer"] {{
+            background-color: transparent !important;
           }}
-          /* let the image show through Streamlit's inner containers */
+          .stApp::before {{
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            background-image:
+              linear-gradient(rgba(255,255,255,0.58), rgba(255,255,255,0.72)),
+              url("data:image/{mime};base64,{encoded}");
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+          }}
           [data-testid="stAppViewContainer"],
           [data-testid="stMain"],
           [data-testid="stHeader"],
+          [data-testid="stBottom"],
           .main {{
             background: transparent !important;
           }}
           @media (prefers-color-scheme: dark) {{
-            .stApp {{
-              background-image: linear-gradient(rgba(14,17,23,0.84), rgba(14,17,23,0.92)),
-                                url("data:image/{mime};base64,{encoded}") !important;
+            .stApp::before {{
+              background-image:
+                linear-gradient(rgba(10,14,18,0.52), rgba(10,14,18,0.70)),
+                url("data:image/{mime};base64,{encoded}");
             }}
           }}
         """
     st.markdown(CSS.replace("/*BG*/", bg_css), unsafe_allow_html=True)
-    if not encoded:
-        here = Path(__file__).resolve().parent
-        st.warning(
-            f"Background '{image_file}' not found in {here}. "
-            f"Files here: {', '.join(sorted(p.name for p in here.iterdir()))}"
-        )
 
 
 apply_styles("bg.png")
@@ -511,7 +517,7 @@ CROP_NAMES = {
     "papaya": {"বাংলা (Bengali)": "পেঁপে", "हिन्दी (Hindi)": "पपीता"},
     "coconut": {"বাংলা (Bengali)": "নারিকেল", "हिन्दी (Hindi)": "नारियल"},
     "cotton": {"বাংলা (Bengali)": "তুলা", "हिन्दी (Hindi)": "कपास"},
-    "jute": {"বাংলা (Bengali)": "পাট", "हिन्दी (Hindi)": "जूट (पटसन)"},
+    "jute": {"বাংলা (Bengali)": "পাট", "हिन्दी (Hindi)": "जूট (पटसन)"},
     "coffee": {"বাংলা (Bengali)": "কফি", "हिन्दी (Hindi)": "कॉफ़ी"},
 }
 
@@ -855,7 +861,6 @@ def search_places_photon(searchterm: str):
     g_key = st.secrets.get("GOOGLE_MAPS_API_KEY") if "GOOGLE_MAPS_API_KEY" in st.secrets else None
     results = []
 
-    # 1. Google Places API (New) — Rapido / Google Maps quality
     if g_key:
         try:
             ac_res = requests.post(
@@ -892,7 +897,6 @@ def search_places_photon(searchterm: str):
     if results:
         return results
 
-    # 2. Fallback: Photon (free)
     headers = {"User-Agent": "KisaanNova/1.0 (https://ariyan-crop-advisor.streamlit.app)"}
     try:
         res = requests.get(
@@ -912,7 +916,6 @@ def search_places_photon(searchterm: str):
     except Exception:
         pass
 
-    # 3. Fallback: Nominatim (OpenStreetMap)
     if not results:
         try:
             res = requests.get(
@@ -929,7 +932,6 @@ def search_places_photon(searchterm: str):
         except Exception:
             pass
 
-    # 4. Fallback: Open-Meteo Geocoding
     if not results:
         try:
             res = requests.get(
@@ -1362,7 +1364,6 @@ def map_drawer():
             debounce=300,
             key="rapido_place_search",
         )
-        # Only jump when the user picks a NEW search result (prevents fighting map clicks)
         if selected_place and selected_place != st.session_state.get("last_search_result"):
             p_lat, p_lon, p_title = selected_place
             st.session_state.last_search_result = selected_place
@@ -1371,7 +1372,6 @@ def map_drawer():
             st.session_state.map_zoom = 16
             rerun_fragment()
 
-        # Satellite / Street toggle lives in session state, so it never resets
         style_options = list(MAP_STYLES.keys())
         if hasattr(st, "segmented_control"):
             map_style = st.segmented_control(
@@ -1424,7 +1424,6 @@ def map_drawer():
                     st.session_state.pin_lon = clicked_lon
                     rerun_fragment()
 
-        # Coordinates hidden by default (initialized safely above the expander)
         new_lat = float(st.session_state.pin_lat)
         new_lon = float(st.session_state.pin_lon)
         with st.expander("🎯 " + T["fine_tune"], expanded=False):
@@ -1553,7 +1552,6 @@ if st.session_state.analyzed:
         [T["tab_crops"], T["tab_weather"], T["tab_soil"], T["tab_export"]]
     )
 
-    # ---------- TAB 1: TOP CROPS ----------
     rows, chart_rows = [], []
     with tab_crops:
         st.markdown(f"##### {T['top6']}")
@@ -1647,7 +1645,6 @@ if st.session_state.analyzed:
         df_rows = pd.DataFrame(rows)
         st.dataframe(df_rows, use_container_width=True, hide_index=True)
 
-    # ---------- TAB 2: WEATHER & SPRAY ----------
     with tab_weather:
         st.markdown(f"##### 🌦️ {T['weather7']}")
         spray_tips = get_spray_advisories(forecast_df)
@@ -1662,7 +1659,6 @@ if st.session_state.analyzed:
         else:
             st.warning(f"Could not reach live weather API ({api_err}); using seasonal regional defaults.")
 
-    # ---------- TAB 3: SOIL & FERTILIZER ----------
     soil_tips = get_soil_adjustment_tips(
         custom_ph, soil_n, soil["P"], soil["K"],
         sg_data["soc_g_kg"] if sg_ok else None
@@ -1690,7 +1686,6 @@ if st.session_state.analyzed:
         )
         st.caption("Soil baseline: ISRIC SoilGrids | Market prices: AGMARKNET averages")
 
-    # ---------- TAB 4: EXPORT ----------
     with tab_export:
         st.markdown(f"##### 📥 {T['dl_title']}")
         dl1, dl2, dl3 = st.columns(3)
