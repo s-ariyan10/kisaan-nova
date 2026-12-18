@@ -3,9 +3,11 @@ import numpy as np
 import pandas as pd
 import requests
 import base64
+import io
 import os
 import re
 import html
+from pathlib import Path
 from urllib.parse import quote
 from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
@@ -230,23 +232,67 @@ CSS = """
 </style>
 """
 
+
+@st.cache_data(show_spinner=False)
+def load_bg_base64(image_name="bg.png"):
+    """Find the image next to this script (case-insensitive), shrink it, return (base64, mime)."""
+    folders = [Path(__file__).resolve().parent, Path.cwd()]
+    found = None
+    for folder in folders:
+        if folder.exists():
+            for f in folder.iterdir():
+                if f.is_file() and f.name.lower() == image_name.lower():
+                    found = f
+                    break
+        if found:
+            break
+    if not found:
+        return None, None
+    try:
+        from PIL import Image
+        img = Image.open(found).convert("RGB")
+        img.thumbnail((1600, 1600))  # keeps the CSS small and fast
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=78, optimize=True)
+        return base64.b64encode(buf.getvalue()).decode(), "jpeg"
+    except Exception:
+        return base64.b64encode(found.read_bytes()).decode(), "png"
+
+
 def apply_styles(image_file="bg.png"):
+    encoded, mime = load_bg_base64(image_file)
     bg_css = ""
-    if os.path.exists(image_file):
-        with open(image_file, "rb") as f:
-            encoded = base64.b64encode(f.read()).decode()
+    if encoded:
         bg_css = f"""
           .stApp {{
-            background-image: linear-gradient(rgba(255,255,255,0.80), rgba(255,255,255,0.88)), url("data:image/png;base64,{encoded}");
-            background-size: cover; background-position: center; background-attachment: fixed;
+            background-image: linear-gradient(rgba(255,255,255,0.80), rgba(255,255,255,0.88)),
+                              url("data:image/{mime};base64,{encoded}") !important;
+            background-size: cover !important;
+            background-position: center !important;
+            background-attachment: fixed !important;
+          }}
+          /* let the image show through Streamlit's inner containers */
+          [data-testid="stAppViewContainer"],
+          [data-testid="stMain"],
+          [data-testid="stHeader"],
+          .main {{
+            background: transparent !important;
           }}
           @media (prefers-color-scheme: dark) {{
             .stApp {{
-              background-image: linear-gradient(rgba(14,17,23,0.84), rgba(14,17,23,0.92)), url("data:image/png;base64,{encoded}");
+              background-image: linear-gradient(rgba(14,17,23,0.84), rgba(14,17,23,0.92)),
+                                url("data:image/{mime};base64,{encoded}") !important;
             }}
           }}
         """
     st.markdown(CSS.replace("/*BG*/", bg_css), unsafe_allow_html=True)
+    if not encoded:
+        here = Path(__file__).resolve().parent
+        st.warning(
+            f"Background '{image_file}' not found in {here}. "
+            f"Files here: {', '.join(sorted(p.name for p in here.iterdir()))}"
+        )
+
 
 apply_styles("bg.png")
 
