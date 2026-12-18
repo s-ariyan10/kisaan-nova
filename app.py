@@ -9,6 +9,7 @@ from urllib.parse import quote
 from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
 from streamlit_js_eval import get_geolocation
+from google import genai
 
 st.set_page_config(
     page_title="Smart Crop Advisor",
@@ -835,6 +836,37 @@ def build_whatsapp_text(loc_label, acres, rows):
     lines.append("Try it: https://ariyan-crop-advisor.streamlit.app")
     return "\n".join(lines)
 
+def ask_farm_ai(question, context_summary, lang, chat_history):
+    api_key = st.secrets.get("GEMINI_API_KEY") if "GEMINI_API_KEY" in st.secrets else None
+    if not api_key:
+        return "⚠️ Add `GEMINI_API_KEY` in Streamlit Cloud → Settings → Secrets."
+
+    try:
+        client = genai.Client(api_key=api_key)
+        history_text = "\n".join(
+            [f"{m['role'].title()}: {m['content']}" for m in chat_history[-6:]]
+        )
+        prompt = f"""You are a helpful, practical agricultural advisor for Indian farmers.
+Reply in the user's selected language: {lang}.
+Keep answers clear, concise, and actionable. Use bullet points when helpful.
+Do not give unsafe chemical dosages; always remind farmers to verify local regulations if prescribing pesticides.
+
+Current Farmland Context:
+{context_summary}
+
+Recent Conversation:
+{history_text}
+
+Farmer's Question: {question}"""
+
+        interaction = client.interactions.create(
+            model="gemini-4-hydrogen",
+            input=prompt,
+        )
+        return interaction.output_text
+    except Exception as e:
+        return f"⚠️ Could not reach AI Assistant: {e}"
+
 # ---------------- MAIN-PAGE CONTROLS (Mobile-Friendly, Map on Top) ----------------
 lang_col, _ = st.columns([1.2, 2.8])
 with lang_col:
@@ -1344,6 +1376,41 @@ if st.session_state.analyzed:
             f'<a class="wa-btn" href="https://wa.me/?text={wa_msg}" target="_blank">📲 {T["wa_share"]}</a>',
             unsafe_allow_html=True,
         )
+
+    # ---------------- AI FARMING ASSISTANT ----------------
+    st.divider()
+    st.subheader("🤖 AI Farming Assistant")
+    st.caption("Ask anything about your recommended crops, fertilizer schedule, pest control, irrigation, or local market tips.")
+
+    if "ai_messages" not in st.session_state:
+        st.session_state.ai_messages = []
+
+    top_crops_summary = "\n".join([
+        f"- #{r['Rank']} {r['Crop']}: Profit ₹{r['Est. Net Profit (₹)']:,}, Duration {r['Duration']}, Risk {r['Risk Level']}"
+        for r in rows[:6]
+    ])
+    farm_context = f"""Location: {loc_label} ({lat:.4f}, {lon:.4f})
+Land Area: {acres:.2f} acres
+Weather: {avg_temp}°C avg, {humidity}% humidity, ~{est_rainfall} mm seasonal rainfall
+Soil pH: {custom_ph}, Nitrogen index: {soil_n}, Phosphorus: {soil['P']}, Potassium: {soil['K']}
+Top Recommended Crops:
+{top_crops_summary}"""
+
+    for msg in st.session_state.ai_messages:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+
+    user_q = st.chat_input("Ask e.g. 'How much urea should I use?' or 'Best low-water crop here?'")
+    if user_q:
+        st.session_state.ai_messages.append({"role": "user", "content": user_q})
+        with st.chat_message("user"):
+            st.markdown(user_q)
+
+        with st.chat_message("assistant"):
+            with st.spinner("Thinking..."):
+                reply = ask_farm_ai(user_q, farm_context, lang, st.session_state.ai_messages[:-1])
+                st.markdown(reply)
+        st.session_state.ai_messages.append({"role": "assistant", "content": reply})
 
     st.info(T["note"])
 else:
