@@ -4,6 +4,8 @@ import pandas as pd
 import requests
 import base64
 import os
+import re
+import html
 from urllib.parse import quote
 from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
@@ -20,7 +22,147 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# ---------------- STYLING & OPTIONAL BACKGROUND IMAGE ----------------
+# ---------------- STYLING (works in Light + Dark mode) ----------------
+CSS = """
+<style>
+  /*BG*/
+  :root {
+    --g1: #16a34a; --g2: #15803d;
+    --card-bg: rgba(128,128,128,0.07);
+    --card-border: rgba(128,128,128,0.22);
+    --card-shadow: 0 6px 22px rgba(0,0,0,0.10);
+  }
+  .block-container { padding-top: 3.2rem; padding-bottom: 5.5rem; max-width: 1180px; }
+
+  /* ---------- Hero banner ---------- */
+  .hero {
+    background: linear-gradient(135deg, #16a34a 0%, #059669 55%, #0d9488 100%);
+    color: #fff; border-radius: 18px; padding: 22px 26px; margin-bottom: 14px;
+    box-shadow: 0 10px 30px rgba(22,163,74,0.28);
+  }
+  .hero h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 6px 0; padding: 0; color: #fff; }
+  .hero p { margin: 0; font-size: 0.94rem; line-height: 1.5; color: rgba(255,255,255,0.94); }
+
+  /* ---------- Step badges ---------- */
+  .steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px 0; }
+  .step {
+    display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px 5px 6px;
+    border-radius: 999px; border: 1px solid var(--card-border); background: var(--card-bg);
+    font-size: 0.86rem; font-weight: 600;
+  }
+  .step b {
+    display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+    border-radius: 50%; background: linear-gradient(135deg, #16a34a, #15803d); color: #fff; font-size: 0.75rem;
+  }
+  .step-sep { opacity: 0.45; font-size: 0.9rem; }
+
+  /* ---------- Glass cards (st.container(border=True, key="card-...")) ---------- */
+  div[class*="st-key-card-"] {
+    border: 1px solid var(--card-border) !important;
+    border-radius: 16px !important;
+    background: var(--card-bg) !important;
+    box-shadow: var(--card-shadow);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  }
+
+  /* ---------- Stat tiles ---------- */
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 12px 0; }
+  .stat {
+    border: 1px solid rgba(22,163,74,0.25); border-radius: 12px; padding: 9px 13px;
+    background: var(--card-bg);
+  }
+  .stat .s-label { font-size: 0.74rem; opacity: 0.72; margin-bottom: 2px; }
+  .stat .s-value { font-size: 1.08rem; font-weight: 700; line-height: 1.25; word-break: break-word; }
+
+  /* ---------- Crop cards ---------- */
+  .crop-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .rank {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 28px;
+    padding: 0 8px; border-radius: 8px; background: linear-gradient(135deg, #16a34a, #15803d);
+    color: #fff; font-weight: 700; font-size: 0.85rem;
+  }
+  .crop-name { font-size: 1.15rem; font-weight: 700; margin-right: auto; }
+  .pill {
+    display: inline-block; padding: 3px 11px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+    border: 1px solid; white-space: nowrap;
+  }
+  .pill-low  { color: #16a34a; background: rgba(22,163,74,0.14);  border-color: rgba(22,163,74,0.45); }
+  .pill-med  { color: #d97706; background: rgba(245,158,11,0.16); border-color: rgba(217,119,6,0.50); }
+  .pill-high { color: #dc2626; background: rgba(220,38,38,0.13);  border-color: rgba(220,38,38,0.45); }
+  .crop-badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px 0; }
+  .profit-badge {
+    display: inline-block; padding: 5px 13px; border-radius: 10px; font-weight: 700; font-size: 0.95rem;
+    color: #fff; background: linear-gradient(135deg, #16a34a, #15803d);
+  }
+  .profit-badge.neg { background: linear-gradient(135deg, #dc2626, #b91c1c); }
+  .meta-chip {
+    display: inline-block; padding: 5px 11px; border-radius: 10px; font-size: 0.84rem;
+    border: 1px solid var(--card-border); background: var(--card-bg);
+  }
+  .match-label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px; }
+  .match-track { height: 9px; border-radius: 999px; background: rgba(128,128,128,0.22); overflow: hidden; }
+  .match-fill  { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #86efac, #16a34a); }
+
+  /* ---------- Advisory cards ---------- */
+  .tip-card {
+    border-left: 4px solid #16a34a; background: rgba(22,163,74,0.08);
+    padding: 12px 16px; border-radius: 10px; margin-bottom: 12px; line-height: 1.55;
+  }
+  .adv-card {
+    border-left: 4px solid #2563eb; background: rgba(37,99,235,0.08);
+    padding: 12px 16px; border-radius: 10px; margin-bottom: 12px; line-height: 1.55;
+  }
+  .wa-btn {
+    display: inline-block; width: 100%; text-align: center; background-color: #25D366;
+    color: #ffffff !important; font-weight: 600; padding: 10px 16px; border-radius: 10px;
+    text-decoration: none !important; margin-top: 4px;
+  }
+  .wa-btn:hover { background-color: #1ebe5d; }
+
+  /* ---------- Prominent action bar for primary buttons ---------- */
+  div.stButton > button[kind="primary"], div.stButton > button[data-testid="stBaseButton-primary"] {
+    width: 100%; min-height: 3.1rem; font-size: 1.05rem; font-weight: 700; letter-spacing: 0.2px;
+    border: none; border-radius: 14px; color: #fff;
+    background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+    box-shadow: 0 8px 20px rgba(22,163,74,0.32);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  div.stButton > button[kind="primary"]:hover, div.stButton > button[data-testid="stBaseButton-primary"]:hover {
+    transform: translateY(-1px); box-shadow: 0 10px 24px rgba(22,163,74,0.42); color: #fff;
+  }
+
+  /* ---------- Tabs ---------- */
+  button[data-baseweb="tab"] { font-weight: 600; padding: 8px 12px; }
+
+  /* ---------- Floating AI bubble ---------- */
+  div[data-testid="stPopover"] { position: fixed !important; bottom: 24px !important; right: 24px !important; z-index: 99999 !important; }
+  div[data-testid="stPopover"] > button {
+    width: 56px !important; height: 56px !important; padding: 0 !important; border-radius: 50% !important;
+    background-color: #16a34a !important; color: #ffffff !important; font-size: 26px !important;
+    display: flex !important; align-items: center !important; justify-content: center !important;
+    border: none !important; box-shadow: 0 6px 20px rgba(0,0,0,0.35) !important; transition: transform 0.2s ease !important;
+  }
+  div[data-testid="stPopover"] > button svg { display: none !important; }
+  div[data-testid="stPopover"] > button:hover { background-color: #15803d !important; transform: scale(1.08) !important; }
+
+  /* ---------- Mobile polish ---------- */
+  @media (max-width: 768px) {
+    .block-container { padding-left: 0.8rem; padding-right: 0.8rem; padding-top: 3rem; padding-bottom: 5.5rem; }
+    .hero { padding: 16px 16px; border-radius: 14px; }
+    .hero h1 { font-size: 1.35rem; }
+    .hero p { font-size: 0.86rem; }
+    .step { font-size: 0.8rem; padding: 4px 10px 4px 5px; }
+    .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .stat { padding: 8px 10px; }
+    .stat .s-value { font-size: 0.98rem; }
+    .crop-name { font-size: 1.02rem; }
+    button[data-baseweb="tab"] { padding: 6px 9px; font-size: 0.85rem; }
+    div[data-testid="stPopover"] { bottom: 18px !important; right: 16px !important; }
+    div[data-testid="stPopover"] > button { width: 52px !important; height: 52px !important; font-size: 24px !important; }
+  }
+</style>
+"""
+
 def apply_styles(image_file="bg.png"):
     bg_css = ""
     if os.path.exists(image_file):
@@ -28,107 +170,52 @@ def apply_styles(image_file="bg.png"):
             encoded = base64.b64encode(f.read()).decode()
         bg_css = f"""
           .stApp {{
-            background-image: linear-gradient(
-              rgba(255, 255, 255, 0.80),
-              rgba(255, 255, 255, 0.88)
-            ), url("data:image/png;base64,{encoded}");
-            background-size: cover;
-            background-position: center;
-            background-attachment: fixed;
+            background-image: linear-gradient(rgba(255,255,255,0.80), rgba(255,255,255,0.88)), url("data:image/png;base64,{encoded}");
+            background-size: cover; background-position: center; background-attachment: fixed;
+          }}
+          @media (prefers-color-scheme: dark) {{
+            .stApp {{
+              background-image: linear-gradient(rgba(14,17,23,0.84), rgba(14,17,23,0.92)), url("data:image/png;base64,{encoded}");
+            }}
           }}
         """
-
-    st.markdown(
-        f"""
-        <style>
-          {bg_css}
-          .block-container {{ padding-top: 4rem; padding-bottom: 5.5rem; max-width: 1180px; }}
-          @media (max-width: 768px) {{
-            .block-container {{ padding-left: 0.9rem; padding-right: 0.9rem; padding-top: 3.8rem; padding-bottom: 5.5rem; }}
-            div[data-testid="stMetric"] {{ padding: 8px 10px; border-radius: 10px; background: rgba(128,128,128,0.08); }}
-          }}
-          div[data-testid="stMetric"] {{
-            border: 1px solid rgba(22, 163, 74, 0.22);
-            border-radius: 12px;
-            padding: 10px 14px;
-            background: rgba(255, 255, 255, 0.04);
-          }}
-          .tip-card {{
-            border-left: 4px solid #16a34a;
-            background: rgba(22, 163, 74, 0.08);
-            padding: 12px 16px;
-            border-radius: 8px;
-            margin-bottom: 12px;
-          }}
-          .adv-card {{
-            border-left: 4px solid #2563eb;
-            background: rgba(37, 99, 235, 0.08);
-            padding: 12px 16px;
-            border-radius: 8px;
-            margin-bottom: 12px;
-          }}
-          .wa-btn {{
-            display: inline-block;
-            width: 100%;
-            text-align: center;
-            background-color: #25D366;
-            color: #ffffff !important;
-            font-weight: 600;
-            padding: 10px 16px;
-            border-radius: 8px;
-            text-decoration: none !important;
-            margin-top: 4px;
-          }}
-          .wa-btn:hover {{ background-color: #1ebe5d; }}
-
-          /* Pin the AI assistant popover to the bottom-right corner */
-          div[data-testid="stPopover"] {{
-            position: fixed !important;
-            bottom: 24px !important;
-            right: 24px !important;
-            z-index: 99999 !important;
-          }}
-          /* Make the trigger button a small, perfectly round bubble */
-          div[data-testid="stPopover"] > button {{
-            width: 56px !important;
-            height: 56px !important;
-            padding: 0 !important;
-            border-radius: 50% !important;
-            background-color: #16a34a !important;
-            color: #ffffff !important;
-            font-size: 26px !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            border: none !important;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35) !important;
-            transition: transform 0.2s ease !important;
-          }}
-          /* Hide the little chevron arrow inside the popover button */
-          div[data-testid="stPopover"] > button svg {{
-            display: none !important;
-          }}
-          div[data-testid="stPopover"] > button:hover {{
-            background-color: #15803d !important;
-            transform: scale(1.08) !important;
-          }}
-          @media (max-width: 768px) {{
-            div[data-testid="stPopover"] {{
-              bottom: 18px !important;
-              right: 16px !important;
-            }}
-            div[data-testid="stPopover"] > button {{
-              width: 52px !important;
-              height: 52px !important;
-              font-size: 24px !important;
-            }}
-          }}
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown(CSS.replace("/*BG*/", bg_css), unsafe_allow_html=True)
 
 apply_styles("bg.png")
+
+# ---------------- UI HELPERS ----------------
+def card(key):
+    """Bordered container; gets a CSS class (st-key-card-*) on newer Streamlit versions."""
+    try:
+        return st.container(border=True, key=key)
+    except TypeError:
+        return st.container(border=True)
+
+def md_bold(text):
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+
+def stat_grid(items):
+    tiles = "".join(
+        f'<div class="stat"><div class="s-label">{html.escape(str(label))}</div>'
+        f'<div class="s-value">{html.escape(str(value))}</div></div>'
+        for label, value in items
+    )
+    return f'<div class="stat-grid">{tiles}</div>'
+
+def crop_card_html(rank, name, risk_level, net_profit, score, duration, match_label):
+    pill_cls = {"Low": "pill-low", "Medium": "pill-med", "High": "pill-high"}.get(risk_level, "pill-med")
+    profit_cls = "profit-badge neg" if net_profit < 0 else "profit-badge"
+    sign = "-" if net_profit < 0 else ""
+    score = max(0.0, min(100.0, float(score)))
+    return (
+        f'<div class="crop-top"><span class="rank">#{rank}</span>'
+        f'<span class="crop-name">{html.escape(name)}</span>'
+        f'<span class="pill {pill_cls}">{html.escape(risk_level)} risk</span></div>'
+        f'<div class="crop-badges"><span class="{profit_cls}">{sign}₹{abs(net_profit):,.0f}</span>'
+        f'<span class="meta-chip">⏱ {html.escape(duration)}</span></div>'
+        f'<div class="match-label"><span>{html.escape(match_label)}</span><span>{score:.1f}%</span></div>'
+        f'<div class="match-track"><div class="match-fill" style="width:{score:.1f}%"></div></div>'
+    )
 
 # ---------------- TRANSLATIONS ----------------
 LANG_TEXT = {
@@ -136,6 +223,7 @@ LANG_TEXT = {
         "title": "🌱 Smart Crop & Profit Advisor",
         "caption": "Built for farmers—no soil lab report needed. Set your location and land area to get ranked crop options, 7-day spray advisories, custom mandi profit calculators, and downloadable reports.",
         "sec1": "1. Your Farmland",
+        "step1": "Location", "step2": "Area", "step3": "Soil",
         "loc_mode": "How do you want to set location?",
         "sec2": "2. Land Area",
         "area": "Area",
@@ -143,7 +231,14 @@ LANG_TEXT = {
         "sec3": "3. Soil Profile (Auto-Detected)",
         "region": "Fallback Regional Soil Zone",
         "ph_slider": "Soil pH (adjust if you have a lab/meter reading)",
-        "analyze_btn": "Analyze My Farmland",
+        "analyze_btn": "🌾 Analyze My Farmland",
+        "fine_tune": "Fine-tune coordinates",
+        "match": "Match score",
+        "details": "Details & profit calculator",
+        "tab_crops": "🏆 Top Crops",
+        "tab_weather": "🌦️ Weather & Spray",
+        "tab_soil": "🧪 Soil & Fertilizer",
+        "tab_export": "📥 Export",
         "outlook": "Farmland & Seasonal Outlook",
         "avg_temp": "Avg Temperature",
         "humidity": "Humidity",
@@ -178,6 +273,7 @@ LANG_TEXT = {
         "title": "🌱 স্মার্ট ফসল ও লাভ পরামর্শদাতা",
         "caption": "কৃষকদের জন্য তৈরি—মাটি পরীক্ষার রিপোর্ট ছাড়াই আপনার অবস্থান ও জমির পরিমাণ দিয়ে সেরা ফসল, ৭ দিনের আবহাওয়া সতর্কতা, স্থানীয় মান্ডি দামে লাভের হিসাব ও সার পরামর্শ পান।",
         "sec1": "১. আপনার জমি",
+        "step1": "অবস্থান", "step2": "জমি", "step3": "মাটি",
         "loc_mode": "কিভাবে অবস্থান নির্বাচন করবেন?",
         "sec2": "২. জমির পরিমাণ",
         "area": "পরিমাণ",
@@ -185,7 +281,14 @@ LANG_TEXT = {
         "sec3": "৩. মাটির ধরন (স্বয়ংক্রিয়)",
         "region": "আঞ্চলিক মাটির জোন (ব্যাকআপ)",
         "ph_slider": "মাটির pH (রিপোর্ট থাকলে পরিবর্তন করুন)",
-        "analyze_btn": "আমার জমি বিশ্লেষণ করুন",
+        "analyze_btn": "🌾 আমার জমি বিশ্লেষণ করুন",
+        "fine_tune": "স্থানাঙ্ক ঠিক করুন",
+        "match": "মিল",
+        "details": "বিস্তারিত ও লাভের হিসাব",
+        "tab_crops": "🏆 সেরা ফসল",
+        "tab_weather": "🌦️ আবহাওয়া ও স্প্রে",
+        "tab_soil": "🧪 মাটি ও সার",
+        "tab_export": "📥 এক্সপোর্ট",
         "outlook": "জমি ও মৌসুমি আবহাওয়া",
         "avg_temp": "গড় তাপমাত্রা",
         "humidity": "আর্দ্রতা",
@@ -220,6 +323,7 @@ LANG_TEXT = {
         "title": "🌱 स्मार्ट फसल और लाभ सलाहकार",
         "caption": "किसानों के लिए बनाया गया—बिना मिट्टी जांच रिपोर्ट के अपनी लोकेशन और जमीन के आधार पर बेहतरीन फसल, 7-दिन का स्प्रे अलर्ट, स्थानीय मंडी भाव से मुनाफा और खाद की सलाह पाएं।",
         "sec1": "1. आपका खेत",
+        "step1": "लोकेशन", "step2": "क्षेत्रफल", "step3": "मिट्टी",
         "loc_mode": "लोकेशन कैसे चुनें?",
         "sec2": "2. जमीन का क्षेत्रफल",
         "area": "क्षेत्रफल",
@@ -227,7 +331,14 @@ LANG_TEXT = {
         "sec3": "3. मिट्टी प्रोफ़ाइल (ऑटो-डिटेक्टेड)",
         "region": "क्षेत्रीय मिट्टी ज़ोन (बैकअप)",
         "ph_slider": "मिट्टी का pH (जांच रिपोर्ट हो तो बदलें)",
-        "analyze_btn": "मेरे खेत का विश्लेषण करें",
+        "analyze_btn": "🌾 मेरे खेत का विश्लेषण करें",
+        "fine_tune": "निर्देशांक ठीक करें",
+        "match": "मेल स्कोर",
+        "details": "विवरण और लाभ कैलकुलेटर",
+        "tab_crops": "🏆 शीर्ष फसलें",
+        "tab_weather": "🌦️ मौसम और स्प्रे",
+        "tab_soil": "🧪 मिट्टी और खाद",
+        "tab_export": "📥 एक्सपोर्ट",
         "outlook": "खेत और मौसमी अनुमान",
         "avg_temp": "औसत तापमान",
         "humidity": "नमी (Humidity)",
@@ -606,6 +717,7 @@ CROP_GUIDE = {
     },
 }
 
+# ---------------- LOCATION / SOIL / WEATHER HELPERS ----------------
 def geocode_city(city_name):
     url = "https://geocoding-api.open-meteo.com/v1/search"
     res = requests.get(url, params={"name": city_name, "count": 1, "language": "en", "format": "json"}, timeout=8)
@@ -629,19 +741,11 @@ def search_places_photon(searchterm: str):
         try:
             ac_res = requests.post(
                 "https://places.googleapis.com/v1/places:autocomplete",
-                headers={
-                    "Content-Type": "application/json",
-                    "X-Goog-Api-Key": g_key,
-                },
+                headers={"Content-Type": "application/json", "X-Goog-Api-Key": g_key},
                 json={
                     "input": q,
                     "includedRegionCodes": ["in"],
-                    "locationBias": {
-                        "circle": {
-                            "center": {"latitude": 22.44, "longitude": 88.43},
-                            "radius": 50000.0,
-                        }
-                    },
+                    "locationBias": {"circle": {"center": {"latitude": 22.44, "longitude": 88.43}, "radius": 50000.0}},
                 },
                 timeout=5,
             )
@@ -654,10 +758,7 @@ def search_places_photon(searchterm: str):
                 text = pred.get("text", {}).get("text", q)
                 det_res = requests.get(
                     f"https://places.googleapis.com/v1/places/{place_id}",
-                    headers={
-                        "X-Goog-Api-Key": g_key,
-                        "X-Goog-FieldMask": "location,displayName",
-                    },
+                    headers={"X-Goog-Api-Key": g_key, "X-Goog-FieldMask": "location,displayName"},
                     timeout=5,
                 )
                 det_res.raise_for_status()
@@ -860,6 +961,7 @@ def _fetch_wttr(lat, lon):
 
 def get_weather_outlook(lat, lon):
     month = datetime.now().month
+    last_err = ""
     def scale_rain(weekly_rain):
         if month in [6, 7, 8, 9]:
             return max(180.0, weekly_rain * 10)
@@ -1023,14 +1125,21 @@ Question: {question}"""
     except Exception as e:
         return f"⚠️ Error: {e}"
 
-# ---------------- MAIN-PAGE CONTROLS (Mobile-Friendly, Map on Top) ----------------
+# ---------------- HEADER (hero banner + step badges) ----------------
 lang_col, _ = st.columns([1.2, 2.8])
 with lang_col:
     lang = st.selectbox("🌐 Language / ভাষা / भाषा", list(LANG_TEXT.keys()), label_visibility="collapsed")
 T = LANG_TEXT[lang]
 
-st.title(T["title"])
-st.caption(T["caption"])
+st.markdown(
+    f'<div class="hero"><h1>{html.escape(T["title"])}</h1><p>{html.escape(T["caption"])}</p></div>'
+    f'<div class="steps">'
+    f'<span class="step"><b>1</b>{html.escape(T["step1"])}</span><span class="step-sep">›</span>'
+    f'<span class="step"><b>2</b>{html.escape(T["step2"])}</span><span class="step-sep">›</span>'
+    f'<span class="step"><b>3</b>{html.escape(T["step3"])}</span>'
+    f'</div>',
+    unsafe_allow_html=True,
+)
 
 if "map_lat" not in st.session_state:
     st.session_state.map_lat = 22.44
@@ -1044,22 +1153,32 @@ if "show_map" not in st.session_state:
 if "analyzed" not in st.session_state:
     st.session_state.analyzed = False
 
-# 1. Location mode selector right at the top
-st.markdown(f"**{T['sec1']}**")
-loc_mode = st.radio(
-    T["loc_mode"],
-    [
-        "🗺️ Pick Location on Map",
-        "📍 Use My Exact GPS Location",
-        "🔍 Search City / District",
-        "🧭 Enter GPS Coordinates",
-    ],
-    horizontal=True,
-    label_visibility="collapsed",
-)
+# ---------------- LOCATION MODE (compact chips) ----------------
+LOC_OPTIONS = [
+    "🗺️ Pick Location on Map",
+    "📍 Use My Exact GPS Location",
+    "🔍 Search City / District",
+    "🧭 Enter GPS Coordinates",
+]
+LOC_SHORT = {
+    LOC_OPTIONS[0]: "🗺️ Map",
+    LOC_OPTIONS[1]: "📍 My GPS",
+    LOC_OPTIONS[2]: "🔍 Search",
+    LOC_OPTIONS[3]: "🧭 Coordinates",
+}
+if hasattr(st, "segmented_control"):
+    loc_mode = st.segmented_control(
+        T["loc_mode"], LOC_OPTIONS, default=LOC_OPTIONS[0],
+        format_func=lambda o: LOC_SHORT[o], label_visibility="collapsed", key="loc_mode_sel",
+    ) or LOC_OPTIONS[0]
+else:
+    loc_mode = st.radio(
+        T["loc_mode"], LOC_OPTIONS, horizontal=True,
+        format_func=lambda o: LOC_SHORT[o], label_visibility="collapsed",
+    )
 
-# 2. Rapido-style autocomplete search + interactive two-way synced map
-if loc_mode == "🗺️ Pick Location on Map":
+# ---------------- MAP DRAWER (search bar + map + Confirm; coordinates tucked away) ----------------
+if loc_mode == LOC_OPTIONS[0]:
     c_open, c_close = st.columns([2, 1])
     with c_open:
         if st.button(
@@ -1074,108 +1193,93 @@ if loc_mode == "🗺️ Pick Location on Map":
             st.rerun()
 
     if st.session_state.show_map:
-        st.subheader("🗺️ Search or Pick Your Location")
-        st.caption("Type 3+ letters for live suggestions, or click the map to move the red pin — coordinates update automatically.")
+        with card("card-map"):
+            st.caption("Type 3+ letters for live suggestions, or tap the map to move the red pin.")
 
-        # Live autocomplete search bar
-        selected_place = st_searchbox(
-            search_places_photon,
-            placeholder="Search village, landmark, road, or city...",
-            debounce=300,
-            key="rapido_place_search",
-        )
+            selected_place = st_searchbox(
+                search_places_photon,
+                placeholder="Search village, landmark, road, or city...",
+                debounce=300,
+                key="rapido_place_search",
+            )
 
-        # Only jump when the user picks a *NEW* search result (prevents fighting map clicks)
-        if selected_place and selected_place != st.session_state.get("last_search_result"):
-            p_lat, p_lon, p_title = selected_place
-            st.session_state.last_search_result = selected_place
-            st.session_state.map_lat = float(p_lat)
-            st.session_state.map_lon = float(p_lon)
-            st.session_state.map_zoom = 16
-            st.rerun()
+            # Only jump when the user picks a NEW search result (prevents fighting map clicks)
+            if selected_place and selected_place != st.session_state.get("last_search_result"):
+                p_lat, p_lon, p_title = selected_place
+                st.session_state.last_search_result = selected_place
+                st.session_state.map_lat = float(p_lat)
+                st.session_state.map_lon = float(p_lon)
+                st.session_state.map_zoom = 16
+                st.rerun()
 
-        current_zoom = st.session_state.get("map_zoom", 16)
+            current_zoom = st.session_state.get("map_zoom", 16)
 
-        m = folium.Map(
-            location=[st.session_state.map_lat, st.session_state.map_lon],
-            zoom_start=current_zoom,
-            max_zoom=20,
-            tiles=None,
-        )
-        # Satellite + Labels layer
-        folium.TileLayer(
-            tiles="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
-            attr="Google",
-            name="Satellite + Labels",
-            max_zoom=20,
-            overlay=False,
-            control=True,
-        ).add_to(m)
-        # Google Street / Road Map layer
-        folium.TileLayer(
-            tiles="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-            attr="Google",
-            name="Street Map",
-            max_zoom=20,
-            overlay=False,
-            control=True,
-        ).add_to(m)
+            m = folium.Map(
+                location=[st.session_state.map_lat, st.session_state.map_lon],
+                zoom_start=current_zoom,
+                max_zoom=20,
+                tiles=None,
+            )
+            folium.TileLayer(
+                tiles="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+                attr="Google", name="Satellite + Labels", max_zoom=20, overlay=False, control=True,
+            ).add_to(m)
+            folium.TileLayer(
+                tiles="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+                attr="Google", name="Street Map", max_zoom=20, overlay=False, control=True,
+            ).add_to(m)
+            folium.Marker(
+                [st.session_state.map_lat, st.session_state.map_lon],
+                tooltip="Selected Location",
+                icon=folium.Icon(color="red", icon="map-pin", prefix="fa"),
+            ).add_to(m)
+            folium.LayerControl(position="topright").add_to(m)
 
-        # Red pin at the active location
-        folium.Marker(
-            [st.session_state.map_lat, st.session_state.map_lon],
-            tooltip="Selected Location",
-            icon=folium.Icon(color="red", icon="map-pin", prefix="fa"),
-        ).add_to(m)
-        folium.LayerControl(position="topright").add_to(m)
+            map_output = st_folium(
+                m,
+                height=420,
+                use_container_width=True,
+                returned_objects=["last_clicked", "zoom"],
+                key="crop_map",
+            )
 
-        map_output = st_folium(
-            m,
-            height=440,
-            use_container_width=True,
-            returned_objects=["last_clicked", "zoom"],
-            key="crop_map",
-        )
+            if map_output:
+                if map_output.get("zoom"):
+                    st.session_state.map_zoom = map_output["zoom"]
+                if map_output.get("last_clicked"):
+                    clicked_lat = float(map_output["last_clicked"]["lat"])
+                    clicked_lon = float(map_output["last_clicked"]["lng"])
+                    if (
+                        round(clicked_lat, 5) != round(st.session_state.map_lat, 5)
+                        or round(clicked_lon, 5) != round(st.session_state.map_lon, 5)
+                    ):
+                        st.session_state.map_lat = clicked_lat
+                        st.session_state.map_lon = clicked_lon
+                        st.rerun()
 
-        # Keep zoom level & move the red pin cleanly on click
-        if map_output:
-            if map_output.get("zoom"):
-                st.session_state.map_zoom = map_output["zoom"]
+            # Coordinates hidden by default
+            with st.expander("🎯 " + T["fine_tune"], expanded=False):
+                col_lat, col_lon = st.columns(2)
+                with col_lat:
+                    new_lat = st.number_input("Latitude", value=float(st.session_state.map_lat), format="%.5f")
+                with col_lon:
+                    new_lon = st.number_input("Longitude", value=float(st.session_state.map_lon), format="%.5f")
 
-            if map_output.get("last_clicked"):
-                clicked_lat = float(map_output["last_clicked"]["lat"])
-                clicked_lon = float(map_output["last_clicked"]["lng"])
-                if (
-                    round(clicked_lat, 5) != round(st.session_state.map_lat, 5)
-                    or round(clicked_lon, 5) != round(st.session_state.map_lon, 5)
-                ):
-                    st.session_state.map_lat = clicked_lat
-                    st.session_state.map_lon = clicked_lon
-                    st.rerun()
-
-        col_lat, col_lon, col_btn = st.columns([1.2, 1.2, 1.2])
-        with col_lat:
-            new_lat = st.number_input("Latitude", value=float(st.session_state.map_lat), format="%.5f")
-        with col_lon:
-            new_lon = st.number_input("Longitude", value=float(st.session_state.map_lon), format="%.5f")
-        with col_btn:
-            st.write("")
-            st.write("")
             if st.button("✅ Confirm This Location", type="primary", use_container_width=True):
                 st.session_state.map_lat = float(new_lat)
                 st.session_state.map_lon = float(new_lon)
                 st.session_state.show_map = False
                 st.rerun()
 
-# 3. Setup card below the map
-with st.expander("⚙️ " + T["sec1"] + " · " + T["sec2"] + " · " + T["sec3"], expanded=True):
+# ---------------- SETUP CARD ----------------
+with card("card-setup"):
     col_loc, col_area, col_soil = st.columns([1.2, 1, 1.2])
 
     lat, lon, loc_label = 22.44, 88.43, "Sonarpur, West Bengal, India"
 
     with col_loc:
         st.markdown(f"**{T['sec1']}**")
-        if loc_mode == "🗺️ Pick Location on Map":
+        if loc_mode == LOC_OPTIONS[0]:
             lat = st.session_state.map_lat
             lon = st.session_state.map_lon
             loc_label = reverse_geocode(lat, lon)
@@ -1183,7 +1287,7 @@ with st.expander("⚙️ " + T["sec1"] + " · " + T["sec2"] + " · " + T["sec3"]
             if custom_name.strip():
                 loc_label = custom_name.strip()
             st.success(f"📍 {loc_label}\n({lat:.4f}, {lon:.4f})")
-        elif loc_mode == "📍 Use My Exact GPS Location":
+        elif loc_mode == LOC_OPTIONS[1]:
             st.caption("Allow browser location permission when prompted.")
             loc_data = get_geolocation()
             if loc_data and "coords" in loc_data:
@@ -1193,7 +1297,7 @@ with st.expander("⚙️ " + T["sec1"] + " · " + T["sec2"] + " · " + T["sec3"]
                 st.success(f"📍 {loc_label}\n({lat:.4f}, {lon:.4f})")
             else:
                 st.info("Waiting for GPS... Or switch to Map / Search.")
-        elif loc_mode == "🔍 Search City / District":
+        elif loc_mode == LOC_OPTIONS[2]:
             city_input = st.text_input("Enter town, district, or city", value="Kolkata")
             if city_input:
                 found_lat, found_lon, found_name = geocode_city(city_input)
@@ -1242,6 +1346,7 @@ with st.expander("⚙️ " + T["sec1"] + " · " + T["sec2"] + " · " + T["sec3"]
     if st.button(T["analyze_btn"], type="primary", use_container_width=True):
         st.session_state.analyzed = True
 
+# ---------------- RESULTS ----------------
 if st.session_state.analyzed:
     with st.spinner("Fetching weather outlook, SoilGrids data, and analyzing crops..."):
         avg_temp, humidity, est_rainfall, forecast_df, api_ok, api_err = get_weather_outlook(lat, lon)
@@ -1260,173 +1365,185 @@ if st.session_state.analyzed:
         ranked_idx = np.argsort(probs)[::-1]
 
     st.subheader(f"📊 {T['outlook']} — {loc_label}")
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric(T["avg_temp"], f"{avg_temp} °C")
-    c2.metric(T["humidity"], f"{humidity} %")
-    c3.metric(T["est_rain"], f"{est_rainfall} mm")
-    c4.metric(T["land_area"], f"{acres:.2f} acres")
-
-    # 7-Day Weather & Spraying Advisory
-    st.markdown(f"#### 🌦️ {T['weather7']}")
-    spray_tips = get_spray_advisories(forecast_df)
     st.markdown(
-        '<div class="adv-card">' + "<br>".join([f"• {t}" for t in spray_tips]) + "</div>",
-        unsafe_allow_html=True,
-    )
-    if forecast_df is not None and not forecast_df.empty:
-        st.dataframe(forecast_df, use_container_width=True, hide_index=True)
-
-    if sg_ok:
-        st.markdown(f"#### 🪨 {T['soil_title']}")
-        s1, s2, s3, s4 = st.columns(4)
-        s1.metric("Soil Texture", sg_data["texture"])
-        s2.metric("Organic Carbon", f"{sg_data['soc_g_kg']} g/kg" if sg_data["soc_g_kg"] is not None else "N/A")
-        s3.metric("Nitrogen (Total)", f"{sg_data['n_g_kg']} g/kg" if sg_data["n_g_kg"] is not None else "N/A")
-        s4.metric("CEC (Fertility)", f"{sg_data['cec']} cmol/kg" if sg_data["cec"] is not None else "N/A")
-        st.caption(
-            f"Composition: Clay {sg_data['clay_pct']}% · Sand {sg_data['sand_pct']}% · Silt {sg_data['silt_pct']}% "
-            f"· Bulk Density: {sg_data['bulk_density']} g/cm³  |  Phosphorus (P) & Potassium (K) use regional baselines."
-        )
-
-    # Fertilizer & Soil pH Adjustment Tips
-    soil_tips = get_soil_adjustment_tips(
-        custom_ph, soil_n, soil["P"], soil["K"],
-        sg_data["soc_g_kg"] if sg_ok else None
-    )
-    st.markdown(f"#### 🧪 {T['fert_title']}")
-    st.markdown(
-        '<div class="tip-card">' + "<br>".join([f"• {t}" for t in soil_tips]) + "</div>",
+        stat_grid([
+            (T["avg_temp"], f"{avg_temp} °C"),
+            (T["humidity"], f"{humidity} %"),
+            (T["est_rain"], f"{est_rainfall} mm"),
+            (T["land_area"], f"{acres:.2f} acres"),
+        ]),
         unsafe_allow_html=True,
     )
 
-    if api_ok:
-        st.caption("Weather source: Open-Meteo / wttr.in live API | Soil baseline: ISRIC SoilGrids | Market prices: AGMARKNET averages")
-    else:
-        st.warning(f"Could not reach live weather API ({api_err}); using seasonal regional defaults.")
+    tab_crops, tab_weather, tab_soil, tab_export = st.tabs(
+        [T["tab_crops"], T["tab_weather"], T["tab_soil"], T["tab_export"]]
+    )
 
-    st.divider()
-    st.subheader(f"🏆 {T['top6']}")
-
+    # ---------- TAB 1: TOP CROPS ----------
     rows, chart_rows = [], []
-    top_crops = ranked_idx[:6]
-    for rank, idx in enumerate(top_crops, start=1):
-        crop = classes[idx]
-        disp_name = crop_display_name(crop, lang)
-        suit_score = probs[idx] * 100
-        econ = CROP_ECONOMICS.get(crop, {"cost": 15000, "yield": 15, "price": 3000})
-        guide = CROP_GUIDE.get(crop, {"duration": "90–120 days", "season": "Regional seasonal", "steps": []})
-        wr = CROP_WATER_ROTATION.get(crop, {"water": "Medium", "rotation": "Rotate with legumes next season."})
+    with tab_crops:
+        st.markdown(f"##### {T['top6']}")
+        top_crops = ranked_idx[:6]
+        for rank, idx in enumerate(top_crops, start=1):
+            crop = classes[idx]
+            disp_name = crop_display_name(crop, lang)
+            suit_score = probs[idx] * 100
+            econ = CROP_ECONOMICS.get(crop, {"cost": 15000, "yield": 15, "price": 3000})
+            guide = CROP_GUIDE.get(crop, {"duration": "90–120 days", "season": "Regional seasonal", "steps": []})
+            wr = CROP_WATER_ROTATION.get(crop, {"water": "Medium", "rotation": "Rotate with legumes next season."})
 
-        suit_reasons, risk_reasons = explain_crop(crop, user_vals)
-        risk_level = "Low" if len(risk_reasons) == 0 else ("Medium" if len(risk_reasons) == 1 else "High")
+            suit_reasons, risk_reasons = explain_crop(crop, user_vals)
+            risk_level = "Low" if len(risk_reasons) == 0 else ("Medium" if len(risk_reasons) == 1 else "High")
 
-        default_cost = econ["cost"] * acres
-        default_rev = econ["yield"] * econ["price"] * acres
-        default_profit = default_rev - default_cost
-
-        with st.expander(
-            f"#{rank}  {disp_name}  —  {T['profit']}: ₹{default_profit:,.0f}  |  {guide['duration']}  |  Risk: {risk_level}",
-            expanded=(rank <= 2),
-        ):
-            with st.container():
-                st.caption(f"💡 **{T['override']}** (updates profit live below)")
-                ov1, ov2 = st.columns(2)
-                with ov1:
-                    adj_price = st.number_input(
-                        "Local Mandi Price (₹/quintal)",
-                        min_value=100,
-                        value=int(econ["price"]),
-                        step=100,
-                        key=f"price_{crop}",
-                    )
-                with ov2:
-                    adj_yield = st.number_input(
-                        "Expected Yield (quintals/acre)",
-                        min_value=1.0,
-                        value=float(econ["yield"]),
-                        step=1.0,
-                        key=f"yield_{crop}",
-                    )
-
+            # Read the farmer's price/yield overrides (if any) so the card header stays live
+            adj_price = st.session_state.get(f"price_{crop}", int(econ["price"]))
+            adj_yield = st.session_state.get(f"yield_{crop}", float(econ["yield"]))
             total_cost = econ["cost"] * acres
             total_rev = adj_yield * adj_price * acres
             net_profit = total_rev - total_cost
 
-            m1, m2, m3, m4 = st.columns(4)
-            m1.metric(T["invest"], f"₹{total_cost:,.0f}")
-            m2.metric(T["rev"], f"₹{total_rev:,.0f}")
-            m3.metric(T["profit"], f"₹{net_profit:,.0f}")
-            m4.metric(T["cycle"], guide["duration"])
-            st.caption(
-                f"🗓️ **{T['season']}:** {guide['season']}  |  "
-                f"💧 **{T['water']}:** {wr['water']}"
-            )
-            st.info(f"🔄 **{T['rotation']}:** {wr['rotation']}")
+            with card(f"card-crop-{rank}"):
+                st.markdown(
+                    crop_card_html(rank, disp_name, risk_level, net_profit, suit_score, guide["duration"], T["match"]),
+                    unsafe_allow_html=True,
+                )
+                with st.expander("📋 " + T["details"], expanded=False):
+                    st.caption(f"💡 **{T['override']}** (updates profit live)")
+                    ov1, ov2 = st.columns(2)
+                    with ov1:
+                        adj_price = st.number_input(
+                            "Local Mandi Price (₹/quintal)",
+                            min_value=100, value=int(econ["price"]), step=100, key=f"price_{crop}",
+                        )
+                    with ov2:
+                        adj_yield = st.number_input(
+                            "Expected Yield (quintals/acre)",
+                            min_value=1.0, value=float(econ["yield"]), step=1.0, key=f"yield_{crop}",
+                        )
+                    total_rev = adj_yield * adj_price * acres
+                    net_profit = total_rev - total_cost
 
-            st.markdown(f"**✅ {T['why_good']}**")
-            for r in suit_reasons:
-                st.write(f"- {r}")
+                    st.markdown(
+                        stat_grid([
+                            (T["invest"], f"₹{total_cost:,.0f}"),
+                            (T["rev"], f"₹{total_rev:,.0f}"),
+                            (T["profit"], f"₹{net_profit:,.0f}"),
+                            (T["cycle"], guide["duration"]),
+                        ]),
+                        unsafe_allow_html=True,
+                    )
+                    st.caption(
+                        f"🗓️ **{T['season']}:** {guide['season']}  |  "
+                        f"💧 **{T['water']}:** {wr['water']}"
+                    )
+                    st.info(f"🔄 **{T['rotation']}:** {wr['rotation']}")
 
-            if risk_reasons:
-                st.markdown(f"**⚠️ {T['risks']}**")
-                for r in risk_reasons:
-                    st.write(f"- {r}")
-            else:
-                st.success(T["no_risk"])
+                    st.markdown(f"**✅ {T['why_good']}**")
+                    for r in suit_reasons:
+                        st.write(f"- {r}")
 
-            if guide["steps"]:
-                st.markdown(f"**📋 {T['steps']}**")
-                for i, step in enumerate(guide["steps"], start=1):
-                    st.write(f"{i}. {step}")
+                    if risk_reasons:
+                        st.markdown(f"**⚠️ {T['risks']}**")
+                        for r in risk_reasons:
+                            st.write(f"- {r}")
+                    else:
+                        st.success(T["no_risk"])
 
-        rows.append({
-            "Rank": rank, "Crop": disp_name, "Match Score (%)": round(suit_score, 1),
-            "Duration": guide["duration"], "Risk Level": risk_level,
-            "Est. Investment (₹)": round(total_cost), "Est. Revenue (₹)": round(total_rev),
-            "Est. Net Profit (₹)": round(net_profit),
-        })
-        chart_rows.append({
-            "Crop": crop.title(),
-            "Est. Investment (₹)": round(total_cost),
-            "Est. Revenue (₹)": round(total_rev),
-            "Est. Net Profit (₹)": round(net_profit),
-        })
+                    if guide["steps"]:
+                        st.markdown(f"**📋 {T['steps']}**")
+                        for i, step in enumerate(guide["steps"], start=1):
+                            st.write(f"{i}. {step}")
 
-    st.divider()
-    st.subheader(f"📈 {T['chart_title']}")
-    st.bar_chart(pd.DataFrame(chart_rows).set_index("Crop"), height=340)
+            rows.append({
+                "Rank": rank, "Crop": disp_name, "Match Score (%)": round(suit_score, 1),
+                "Duration": guide["duration"], "Risk Level": risk_level,
+                "Est. Investment (₹)": round(total_cost), "Est. Revenue (₹)": round(total_rev),
+                "Est. Net Profit (₹)": round(net_profit),
+            })
+            chart_rows.append({
+                "Crop": crop.title(),
+                "Est. Investment (₹)": round(total_cost),
+                "Est. Revenue (₹)": round(total_rev),
+                "Est. Net Profit (₹)": round(net_profit),
+            })
 
-    st.divider()
-    st.subheader(f"🔍 {T['compare_title']}")
-    df_rows = pd.DataFrame(rows)
-    st.dataframe(df_rows, use_container_width=True, hide_index=True)
+        st.markdown(f"##### 📈 {T['chart_title']}")
+        st.bar_chart(pd.DataFrame(chart_rows).set_index("Crop"), height=320)
 
-    st.divider()
-    st.subheader(f"📥 {T['dl_title']}")
-    dl1, dl2, dl3 = st.columns(3)
-    report_txt = build_text_report(loc_label, lat, lon, acres, avg_temp, humidity, est_rainfall, custom_ph, soil_tips, rows)
-    with dl1:
-        st.download_button(
-            T["dl_txt"],
-            data=report_txt.encode("utf-8"),
-            file_name=f"crop_plan_{datetime.now().strftime('%Y%m%d')}.txt",
-            mime="text/plain",
-            use_container_width=True,
-        )
-    with dl2:
-        st.download_button(
-            T["dl_csv"],
-            data=df_rows.to_csv(index=False).encode("utf-8"),
-            file_name=f"crop_comparison_{datetime.now().strftime('%Y%m%d')}.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
-    with dl3:
-        wa_msg = quote(build_whatsapp_text(loc_label, acres, rows))
+        st.markdown(f"##### 🔍 {T['compare_title']}")
+        df_rows = pd.DataFrame(rows)
+        st.dataframe(df_rows, use_container_width=True, hide_index=True)
+
+    # ---------- TAB 2: WEATHER & SPRAY ----------
+    with tab_weather:
+        st.markdown(f"##### 🌦️ {T['weather7']}")
+        spray_tips = get_spray_advisories(forecast_df)
         st.markdown(
-            f'<a class="wa-btn" href="https://wa.me/?text={wa_msg}" target="_blank">📲 {T["wa_share"]}</a>',
+            '<div class="adv-card">' + "<br>".join([f"• {md_bold(t)}" for t in spray_tips]) + "</div>",
             unsafe_allow_html=True,
         )
+        if forecast_df is not None and not forecast_df.empty:
+            st.dataframe(forecast_df, use_container_width=True, hide_index=True)
+        if api_ok:
+            st.caption("Weather source: Open-Meteo / wttr.in live API")
+        else:
+            st.warning(f"Could not reach live weather API ({api_err}); using seasonal regional defaults.")
+
+    # ---------- TAB 3: SOIL & FERTILIZER ----------
+    soil_tips = get_soil_adjustment_tips(
+        custom_ph, soil_n, soil["P"], soil["K"],
+        sg_data["soc_g_kg"] if sg_ok else None
+    )
+    with tab_soil:
+        if sg_ok:
+            st.markdown(f"##### 🪨 {T['soil_title']}")
+            st.markdown(
+                stat_grid([
+                    ("Soil Texture", sg_data["texture"]),
+                    ("Organic Carbon", f"{sg_data['soc_g_kg']} g/kg" if sg_data["soc_g_kg"] is not None else "N/A"),
+                    ("Nitrogen (Total)", f"{sg_data['n_g_kg']} g/kg" if sg_data["n_g_kg"] is not None else "N/A"),
+                    ("CEC (Fertility)", f"{sg_data['cec']} cmol/kg" if sg_data["cec"] is not None else "N/A"),
+                ]),
+                unsafe_allow_html=True,
+            )
+            st.caption(
+                f"Composition: Clay {sg_data['clay_pct']}% · Sand {sg_data['sand_pct']}% · Silt {sg_data['silt_pct']}% "
+                f"· Bulk Density: {sg_data['bulk_density']} g/cm³  |  Phosphorus (P) & Potassium (K) use regional baselines."
+            )
+        st.markdown(f"##### 🧪 {T['fert_title']}")
+        st.markdown(
+            '<div class="tip-card">' + "<br>".join([f"• {md_bold(t)}" for t in soil_tips]) + "</div>",
+            unsafe_allow_html=True,
+        )
+        st.caption("Soil baseline: ISRIC SoilGrids | Market prices: AGMARKNET averages")
+
+    # ---------- TAB 4: EXPORT ----------
+    with tab_export:
+        st.markdown(f"##### 📥 {T['dl_title']}")
+        dl1, dl2, dl3 = st.columns(3)
+        report_txt = build_text_report(loc_label, lat, lon, acres, avg_temp, humidity, est_rainfall, custom_ph, soil_tips, rows)
+        with dl1:
+            st.download_button(
+                T["dl_txt"],
+                data=report_txt.encode("utf-8"),
+                file_name=f"crop_plan_{datetime.now().strftime('%Y%m%d')}.txt",
+                mime="text/plain",
+                use_container_width=True,
+            )
+        with dl2:
+            st.download_button(
+                T["dl_csv"],
+                data=df_rows.to_csv(index=False).encode("utf-8"),
+                file_name=f"crop_comparison_{datetime.now().strftime('%Y%m%d')}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with dl3:
+            wa_msg = quote(build_whatsapp_text(loc_label, acres, rows))
+            st.markdown(
+                f'<a class="wa-btn" href="https://wa.me/?text={wa_msg}" target="_blank">📲 {T["wa_share"]}</a>',
+                unsafe_allow_html=True,
+            )
 
     st.info(T["note"])
 else:
