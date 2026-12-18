@@ -959,7 +959,7 @@ if loc_mode == "🗺️ Pick Location on Map":
 
     if st.session_state.show_map:
         st.subheader("🗺️ Search or Click the Map to Pick Your Location")
-        st.caption("Click anywhere on the map to update coordinates — use the top-right layer button to switch between Satellite and Street Map.")
+        st.caption("Click anywhere on the map to drop the pin instantly — use the top-right layer button to switch between Satellite and Street Map.")
 
         map_q = st.text_input("Search village, town, or city", placeholder="Type a place name and press Enter...")
         if map_q:
@@ -997,14 +997,18 @@ if loc_mode == "🗺️ Pick Location on Map":
             control=True,
         ).add_to(m)
 
+        # Current saved location pin (blue)
         folium.Marker(
             [st.session_state.map_lat, st.session_state.map_lon],
-            tooltip="Selected Location",
-            icon=folium.Icon(color="red", icon="map-pin", prefix="fa"),
+            tooltip="Current Location",
+            icon=folium.Icon(color="blue", icon="map-pin", prefix="fa"),
         ).add_to(m)
+
+        # Instant popup showing exact clicked coordinates (zero lag, no reload)
+        m.add_child(folium.LatLngPopup())
+        # Layer switcher for Satellite vs Street Map
         folium.LayerControl(position="topright").add_to(m)
 
-        # Returned clicks update coordinates WITHOUT forcing a full map redraw
         map_output = st_folium(
             m,
             height=440,
