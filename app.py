@@ -16,7 +16,7 @@ from streamlit_folium import st_folium
 from streamlit_searchbox import st_searchbox
 
 st.set_page_config(
-    page_title="Smart Crop Advisor",
+    page_title="KISAAN-NOVA",
     page_icon="🌱",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -34,14 +34,37 @@ CSS = """
   }
   .block-container { padding-top: 3.2rem; padding-bottom: 5.5rem; max-width: 1180px; }
 
-  /* ---------- Hero banner ---------- */
+  /* ---------- Hero banner (KISAAN-NOVA) ---------- */
   .hero {
-    background: linear-gradient(135deg, #16a34a 0%, #059669 55%, #0d9488 100%);
-    color: #fff; border-radius: 18px; padding: 22px 26px; margin-bottom: 14px;
-    box-shadow: 0 10px 30px rgba(22,163,74,0.28);
+    background: linear-gradient(135deg, #072213 0%, #0d331d 60%, #061c10 100%);
+    color: #ffffff;
+    border-radius: 18px;
+    padding: 24px 28px;
+    margin-bottom: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
   }
-  .hero h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 6px 0; padding: 0; color: #fff; }
-  .hero p { margin: 0; font-size: 0.94rem; line-height: 1.5; color: rgba(255,255,255,0.94); }
+  .hero h1 {
+    font-family: 'Montserrat', 'Poppins', 'Arial Black', sans-serif;
+    font-size: 3.1rem;
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: 2px;
+    margin: 0 0 10px 0;
+    padding: 0;
+    text-transform: uppercase;
+  }
+  .hero h1 .kn-k { color: #15803d; }
+  .hero h1 .kn-n { color: #ff0000; }
+  .hero h1 .kn-w { color: #ffffff; }
+  .hero p {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 400;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.92);
+    max-width: 680px;
+  }
 
   /* ---------- Step badges ---------- */
   .steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px 0; }
@@ -157,9 +180,9 @@ CSS = """
   /* ---------- Mobile polish ---------- */
   @media (max-width: 768px) {
     .block-container { padding-left: 0.8rem; padding-right: 0.8rem; padding-top: 3rem; padding-bottom: 5.5rem; }
-    .hero { padding: 16px 16px; border-radius: 14px; }
-    .hero h1 { font-size: 1.35rem; }
-    .hero p { font-size: 0.86rem; }
+    .hero { padding: 18px 16px; border-radius: 14px; }
+    .hero h1 { font-size: 2.1rem; letter-spacing: 1px; }
+    .hero p { font-size: 0.92rem; }
     .step { font-size: 0.8rem; padding: 4px 10px 4px 5px; }
     .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .stat { padding: 8px 10px; }
@@ -229,8 +252,8 @@ def crop_card_html(rank, name, risk_level, net_profit, score, duration, match_la
 # ---------------- TRANSLATIONS ----------------
 LANG_TEXT = {
     "English": {
-        "title": "🌱 Smart Crop & Profit Advisor",
-        "caption": "Built for farmers—no soil lab report needed. Set your location and land area to get ranked crop options, 7-day spray advisories, custom mandi profit calculators, and downloadable reports.",
+        "title": "KISAAN-NOVA",
+        "caption": "Ranked crops, live weather and profit estimates for any farm, with no soil lab report needed.",
         "sec1": "1. Your Farmland",
         "step1": "Location", "step2": "Area", "step3": "Soil",
         "loc_mode": "How do you want to set location?",
@@ -279,8 +302,8 @@ LANG_TEXT = {
         "note": "Note: Market prices, yields, growth durations, and soil baselines are approximate estimates for decision support. Always check your local mandi (AGMARKNET) and local agricultural officer before final sowing.",
     },
     "বাংলা (Bengali)": {
-        "title": "🌱 স্মার্ট ফসল ও লাভ পরামর্শদাতা",
-        "caption": "কৃষকদের জন্য তৈরি—মাটি পরীক্ষার রিপোর্ট ছাড়াই আপনার অবস্থান ও জমির পরিমাণ দিয়ে সেরা ফসল, ৭ দিনের আবহাওয়া সতর্কতা, স্থানীয় মান্ডি দামে লাভের হিসাব ও সার পরামর্শ পান।",
+        "title": "KISAAN-NOVA",
+        "caption": "মাটি পরীক্ষার রিপোর্ট ছাড়াই আপনার অবস্থান ও জমির পরিমাণ দিয়ে সেরা ফসল, ৭ দিনের আবহাওয়া সতর্কতা, স্থানীয় মান্ডি দামে লাভের হিসাব ও সার পরামর্শ পান।",
         "sec1": "১. আপনার জমি",
         "step1": "অবস্থান", "step2": "জমি", "step3": "মাটি",
         "loc_mode": "কিভাবে অবস্থান নির্বাচন করবেন?",
@@ -329,8 +352,8 @@ LANG_TEXT = {
         "note": "দ্রষ্টব্য: বাজারদর, ফলন ও মাটির তথ্য আনুমানিক। চূড়ান্ত চাষের আগে স্থানীয় কৃষি অফিসার ও মান্ডির (AGMARKNET) দাম যাচাই করুন।",
     },
     "हिन्दी (Hindi)": {
-        "title": "🌱 स्मार्ट फसल और लाभ सलाहकार",
-        "caption": "किसानों के लिए बनाया गया—बिना मिट्टी जांच रिपोर्ट के अपनी लोकेशन और जमीन के आधार पर बेहतरीन फसल, 7-दिन का स्प्रे अलर्ट, स्थानीय मंडी भाव से मुनाफा और खाद की सलाह पाएं।",
+        "title": "KISAAN-NOVA",
+        "caption": "बिना मिट्टी जांच रिपोर्ट के अपनी लोकेशन और जमीन के आधार पर बेहतरीन फसल, 7-दिन का स्प्रे अलर्ट, स्थानीय मंडी भाव से मुनाफा और खाद की सलाह पाएं।",
         "sec1": "1. आपका खेत",
         "step1": "लोकेशन", "step2": "क्षेत्रफल", "step3": "मिट्टी",
         "loc_mode": "लोकेशन कैसे चुनें?",
@@ -783,7 +806,7 @@ def search_places_photon(searchterm: str):
         return results
 
     # 2. Fallback: Photon (free)
-    headers = {"User-Agent": "SmartCropAdvisor/1.0 (https://ariyan-crop-advisor.streamlit.app)"}
+    headers = {"User-Agent": "KisaanNova/1.0 (https://ariyan-crop-advisor.streamlit.app)"}
     try:
         res = requests.get(
             "https://photon.komoot.io/api/",
@@ -842,7 +865,7 @@ def _fetch_reverse_geocode(lat, lon):
     try:
         url = "https://api.bigdatacloud.net/data/reverse-geocode-client"
         params = {"latitude": lat, "longitude": lon, "localityLanguage": "en"}
-        res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=6)
+        res = requests.get(url, params=params, headers={"User-Agent": "KisaanNova/1.0"}, timeout=6)
         res.raise_for_status()
         data = res.json()
         locality = data.get("locality") or data.get("city") or ""
@@ -860,7 +883,7 @@ def _fetch_reverse_geocode(lat, lon):
 
     url = "https://nominatim.openstreetmap.org/reverse"
     params = {"lat": lat, "lon": lon, "format": "json", "zoom": 18, "addressdetails": 1}
-    res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=8)
+    res = requests.get(url, params=params, headers={"User-Agent": "KisaanNova/1.0"}, timeout=8)
     res.raise_for_status()
     addr = res.json().get("address", {})
     place = (
@@ -905,7 +928,7 @@ def get_soilgrids_profile(lat, lon):
             ("property", "cec"), ("property", "bdod"),
             ("depth", "0-5cm"), ("value", "mean"),
         ]
-        res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=12)
+        res = requests.get(url, params=params, headers={"User-Agent": "KisaanNova/1.0"}, timeout=12)
         res.raise_for_status()
         layers = res.json().get("properties", {}).get("layers", [])
         raw = {}
@@ -943,7 +966,7 @@ def _fetch_open_meteo(lat, lon):
         "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
         "current": "relative_humidity_2m", "timezone": "auto", "forecast_days": 7,
     }
-    res = requests.get(url, params=params, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=10)
+    res = requests.get(url, params=params, headers={"User-Agent": "KisaanNova/1.0"}, timeout=10)
     res.raise_for_status()
     data = res.json()
     daily = data["daily"]
@@ -961,7 +984,7 @@ def _fetch_open_meteo(lat, lon):
 @st.cache_data(ttl=3600)
 def _fetch_wttr(lat, lon):
     url = f"https://wttr.in/{round(lat, 3)},{round(lon, 3)}?format=j1"
-    res = requests.get(url, headers={"User-Agent": "SmartCropAdvisor/1.0"}, timeout=10)
+    res = requests.get(url, headers={"User-Agent": "KisaanNova/1.0"}, timeout=10)
     res.raise_for_status()
     data = res.json()
     current = data["current_condition"][0]
@@ -1063,7 +1086,7 @@ def explain_crop(crop, user_vals):
 
 def build_text_report(loc_label, lat, lon, acres, avg_temp, humidity, est_rainfall, custom_ph, soil_tips, rows):
     lines = [
-        "SMART CROP & PROFIT ADVISOR - FARM SUMMARY REPORT",
+        "KISAAN-NOVA - FARM SUMMARY REPORT",
         f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
         "=" * 55,
         f"Location: {loc_label} ({lat:.4f}, {lon:.4f})",
@@ -1091,7 +1114,7 @@ def build_text_report(loc_label, lat, lon, acres, avg_temp, humidity, est_rainfa
 def build_whatsapp_text(loc_label, acres, rows):
     top3 = rows[:3]
     lines = [
-        f"🌱 Smart Crop Plan — {loc_label} ({acres:.2f} acres)",
+        f"🌱 KISAAN-NOVA Crop Plan — {loc_label} ({acres:.2f} acres)",
         "",
         "Top 3 Recommended Crops:",
     ]
@@ -1134,14 +1157,18 @@ Question: {question}"""
     except Exception as e:
         return f"⚠️ Error: {e}"
 
-# ---------------- HEADER (hero banner + step badges) ----------------
+# ---------------- HEADER (KISAAN-NOVA hero banner + step badges) ----------------
 lang_col, _ = st.columns([1.2, 2.8])
 with lang_col:
     lang = st.selectbox("🌐 Language / ভাষা / भाषा", list(LANG_TEXT.keys()), label_visibility="collapsed")
 T = LANG_TEXT[lang]
 
 st.markdown(
-    f'<div class="hero"><h1>{html.escape(T["title"])}</h1><p>{html.escape(T["caption"])}</p></div>'
+    '<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@900&display=swap" rel="stylesheet">'
+    '<div class="hero">'
+    '<h1><span class="kn-k">K</span><span class="kn-w">ISAAN-</span><span class="kn-n">N</span><span class="kn-w">OVA</span></h1>'
+    f'<p>{html.escape(T["caption"])}</p>'
+    '</div>'
     f'<div class="steps">'
     f'<span class="step"><b>1</b>{html.escape(T["step1"])}</span><span class="step-sep">›</span>'
     f'<span class="step"><b>2</b>{html.escape(T["step2"])}</span><span class="step-sep">›</span>'
@@ -1444,7 +1471,6 @@ if st.session_state.analyzed:
             suit_reasons, risk_reasons = explain_crop(crop, user_vals)
             risk_level = "Low" if len(risk_reasons) == 0 else ("Medium" if len(risk_reasons) == 1 else "High")
 
-            # Read the farmer's price/yield overrides (if any) so the card header stays live
             adj_price = st.session_state.get(f"price_{crop}", int(econ["price"]))
             adj_yield = st.session_state.get(f"yield_{crop}", float(econ["yield"]))
             total_cost = econ["cost"] * acres
@@ -1575,7 +1601,7 @@ if st.session_state.analyzed:
             st.download_button(
                 T["dl_txt"],
                 data=report_txt.encode("utf-8"),
-                file_name=f"crop_plan_{datetime.now().strftime('%Y%m%d')}.txt",
+                file_name=f"kisaan_nova_plan_{datetime.now().strftime('%Y%m%d')}.txt",
                 mime="text/plain",
                 use_container_width=True,
             )
@@ -1583,7 +1609,7 @@ if st.session_state.analyzed:
             st.download_button(
                 T["dl_csv"],
                 data=df_rows.to_csv(index=False).encode("utf-8"),
-                file_name=f"crop_comparison_{datetime.now().strftime('%Y%m%d')}.csv",
+                file_name=f"kisaan_nova_comparison_{datetime.now().strftime('%Y%m%d')}.csv",
                 mime="text/csv",
                 use_container_width=True,
             )
@@ -1618,7 +1644,7 @@ else:
 
 @_fragment
 def ai_chat(farm_context, lang):
-    st.markdown("**🌱 AI Farming Assistant**")
+    st.markdown("**🌱 KISAAN-NOVA AI Assistant**")
     st.caption("Ask about crops, fertilizer, irrigation, or market tips.")
 
     chat_container = st.container(height=300)
@@ -1651,7 +1677,6 @@ def ai_chat(farm_context, lang):
 try:
     ai_fab = st.container(key="ai_fab")
 except TypeError:
-    # Older Streamlit: no container keys, pin the popover button directly
     ai_fab = st.container()
     st.markdown(
         "<style>div[data-testid='stPopover']{position:fixed!important;bottom:22px!important;right:20px!important;z-index:99999!important;}"
