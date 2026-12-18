@@ -942,7 +942,7 @@ loc_mode = st.radio(
     label_visibility="collapsed",
 )
 
-# 2. Interactive two-way synced map (streamlit-folium)
+# 2. Interactive two-way synced map (streamlit-folium, Satellite + Street switcher)
 if loc_mode == "🗺️ Pick Location on Map":
     c_open, c_close = st.columns([2, 1])
     with c_open:
@@ -959,7 +959,7 @@ if loc_mode == "🗺️ Pick Location on Map":
 
     if st.session_state.show_map:
         st.subheader("🗺️ Search or Click the Map to Pick Your Location")
-        st.caption("Click anywhere on the map or search a village/town — Latitude & Longitude below update automatically.")
+        st.caption("Click anywhere on the map to update coordinates — use the top-right layer button to switch between Satellite and Street Map.")
 
         map_q = st.text_input("Search village, town, or city", placeholder="Type a place name and press Enter...")
         if map_q:
@@ -975,30 +975,53 @@ if loc_mode == "🗺️ Pick Location on Map":
         m = folium.Map(
             location=[st.session_state.map_lat, st.session_state.map_lon],
             zoom_start=15,
+            max_zoom=20,
+            tiles=None,
+        )
+        # Satellite + Labels layer
+        folium.TileLayer(
             tiles="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
             attr="Google",
-        )
+            name="Satellite + Labels",
+            max_zoom=20,
+            overlay=False,
+            control=True,
+        ).add_to(m)
+        # Google Street / Road Map layer
+        folium.TileLayer(
+            tiles="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+            attr="Google",
+            name="Street Map",
+            max_zoom=20,
+            overlay=False,
+            control=True,
+        ).add_to(m)
+
         folium.Marker(
             [st.session_state.map_lat, st.session_state.map_lon],
             tooltip="Selected Location",
             icon=folium.Icon(color="red", icon="map-pin", prefix="fa"),
         ).add_to(m)
+        folium.LayerControl(position="topright").add_to(m)
 
-        map_output = st_folium(m, height=440, use_container_width=True, returned_objects=["last_clicked"])
+        # Returned clicks update coordinates WITHOUT forcing a full map redraw
+        map_output = st_folium(
+            m,
+            height=440,
+            use_container_width=True,
+            returned_objects=["last_clicked"],
+            key="crop_map",
+        )
 
-        if map_output and map_output.get("last_clicked"):
-            clicked_lat = float(map_output["last_clicked"]["lat"])
-            clicked_lon = float(map_output["last_clicked"]["lng"])
-            if round(clicked_lat, 5) != round(st.session_state.map_lat, 5) or round(clicked_lon, 5) != round(st.session_state.map_lon, 5):
-                st.session_state.map_lat = clicked_lat
-                st.session_state.map_lon = clicked_lon
-                st.rerun()
+        clicked = map_output.get("last_clicked") if map_output else None
+        active_lat = float(clicked["lat"]) if clicked else float(st.session_state.map_lat)
+        active_lon = float(clicked["lng"]) if clicked else float(st.session_state.map_lon)
 
         col_lat, col_lon, col_btn = st.columns([1.2, 1.2, 1.2])
         with col_lat:
-            new_lat = st.number_input("Latitude", value=float(st.session_state.map_lat), format="%.5f")
+            new_lat = st.number_input("Latitude", value=active_lat, format="%.5f")
         with col_lon:
-            new_lon = st.number_input("Longitude", value=float(st.session_state.map_lon), format="%.5f")
+            new_lon = st.number_input("Longitude", value=active_lon, format="%.5f")
         with col_btn:
             st.write("")
             st.write("")
