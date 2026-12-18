@@ -86,21 +86,29 @@ def apply_styles(image_file="bg.png"):
             right: 24px !important;
             z-index: 99999 !important;
           }}
-          /* Style the trigger button as a floating green bubble */
+          /* Make the trigger button a small, perfectly round bubble */
           div[data-testid="stPopover"] > button {{
+            width: 56px !important;
+            height: 56px !important;
+            padding: 0 !important;
+            border-radius: 50% !important;
             background-color: #16a34a !important;
             color: #ffffff !important;
-            border-radius: 999px !important;
-            padding: 14px 20px !important;
-            font-size: 16px !important;
-            font-weight: 600 !important;
+            font-size: 26px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
             border: none !important;
             box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35) !important;
             transition: transform 0.2s ease !important;
           }}
+          /* Hide the little chevron arrow inside the popover button */
+          div[data-testid="stPopover"] > button svg {{
+            display: none !important;
+          }}
           div[data-testid="stPopover"] > button:hover {{
             background-color: #15803d !important;
-            transform: scale(1.05) !important;
+            transform: scale(1.08) !important;
           }}
           @media (max-width: 768px) {{
             div[data-testid="stPopover"] {{
@@ -108,8 +116,9 @@ def apply_styles(image_file="bg.png"):
               right: 16px !important;
             }}
             div[data-testid="stPopover"] > button {{
-              padding: 12px 16px !important;
-              font-size: 14px !important;
+              width: 52px !important;
+              height: 52px !important;
+              font-size: 24px !important;
             }}
           }}
         </style>
@@ -896,6 +905,7 @@ Farmer's Question: {question}"""
         interaction = client.interactions.create(
             model="gemini-4-hydrogen",
             input=prompt,
+            generation_config={"thinking_level": "low"},
         )
         return interaction.output_text
     except Exception as e:
@@ -1432,7 +1442,7 @@ Top Recommended Crops:
 else:
     farm_context = f"Location: {loc_label} ({lat:.4f}, {lon:.4f}), Land Area: {acres:.2f} acres, Soil pH: {custom_ph}. (User has not run the full crop analysis yet.)"
 
-with st.popover("🤖 AI Advisor"):
+with st.popover("🌿", help="AI Farming Assistant"):
     st.markdown("**🌱 AI Farming Assistant**")
     st.caption("Ask about crops, fertilizer, irrigation, or market tips.")
 
