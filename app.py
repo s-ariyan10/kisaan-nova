@@ -26,13 +26,22 @@ st.set_page_config(
 CSS = """
 <style>
   /*BG*/
+  /* ---------- Hide Streamlit top-right toolbar (GitHub, Share, Edit) ---------- */
+  header[data-testid="stHeader"] {
+    visibility: hidden !important;
+    height: 0 !important;
+  }
+  div[data-testid="stToolbar"] {
+    display: none !important;
+  }
+
   :root {
     --g1: #16a34a; --g2: #15803d;
     --card-bg: rgba(128,128,128,0.07);
     --card-border: rgba(128,128,128,0.22);
     --card-shadow: 0 6px 22px rgba(0,0,0,0.10);
   }
-  .block-container { padding-top: 3.2rem; padding-bottom: 5.5rem; max-width: 1180px; }
+  .block-container { padding-top: 1.6rem; padding-bottom: 5.5rem; max-width: 1180px; }
 
   /* ---------- Compact Language Picker (top-right corner) ---------- */
   .st-key-lang_corner {
@@ -205,7 +214,7 @@ CSS = """
 
   /* ---------- Mobile polish ---------- */
   @media (max-width: 768px) {
-    .block-container { padding-left: 0.8rem; padding-right: 0.8rem; padding-top: 3rem; padding-bottom: 5.5rem; }
+    .block-container { padding-left: 0.8rem; padding-right: 0.8rem; padding-top: 1.4rem; padding-bottom: 5.5rem; }
     .hero { padding: 18px 16px; border-radius: 14px; }
     .hero h1 { font-size: 2.1rem; letter-spacing: 1px; }
     .hero p { font-size: 0.92rem; }
