@@ -621,10 +621,60 @@ def search_places_photon(searchterm: str):
     if len(q) < 3:
         return []
 
-    headers = {"User-Agent": "SmartCropAdvisor/1.0 (https://ariyan-crop-advisor.streamlit.app)"}
+    g_key = st.secrets.get("GOOGLE_MAPS_API_KEY") if "GOOGLE_MAPS_API_KEY" in st.secrets else None
     results = []
 
-    # 1. Try Photon (fast autocomplete, biased near West Bengal / India)
+    # 1. Google Places API (New) — Rapido / Google Maps quality
+    if g_key:
+        try:
+            ac_res = requests.post(
+                "https://places.googleapis.com/v1/places:autocomplete",
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Goog-Api-Key": g_key,
+                },
+                json={
+                    "input": q,
+                    "includedRegionCodes": ["in"],
+                    "locationBias": {
+                        "circle": {
+                            "center": {"latitude": 22.44, "longitude": 88.43},
+                            "radius": 50000.0,
+                        }
+                    },
+                },
+                timeout=5,
+            )
+            ac_res.raise_for_status()
+            for s in ac_res.json().get("suggestions", [])[:6]:
+                pred = s.get("placePrediction")
+                if not pred:
+                    continue
+                place_id = pred.get("placeId")
+                text = pred.get("text", {}).get("text", q)
+                # Fetch exact lat/lng for this suggestion
+                det_res = requests.get(
+                    f"https://places.googleapis.com/v1/places/{place_id}",
+                    headers={
+                        "X-Goog-Api-Key": g_key,
+                        "X-Goog-FieldMask": "location,displayName",
+                    },
+                    timeout=5,
+                )
+                det_res.raise_for_status()
+                det = det_res.json()
+                loc = det.get("location", {})
+                if "latitude" in loc and "longitude" in loc:
+                    title = det.get("displayName", {}).get("text", text.split(",")[0])
+                    results.append((text, (float(loc["latitude"]), float(loc["longitude"]), title)))
+        except Exception:
+            pass
+
+    if results:
+        return results
+
+    # 2. Fallback: Photon (free)
+    headers = {"User-Agent": "SmartCropAdvisor/1.0 (https://ariyan-crop-advisor.streamlit.app)"}
     try:
         res = requests.get(
             "https://photon.komoot.io/api/",
@@ -643,7 +693,7 @@ def search_places_photon(searchterm: str):
     except Exception:
         pass
 
-    # 2. Fallback: Nominatim (OpenStreetMap) for small Indian villages like Swaruppur
+    # 3. Fallback: Nominatim (OpenStreetMap)
     if not results:
         try:
             res = requests.get(
@@ -660,7 +710,7 @@ def search_places_photon(searchterm: str):
         except Exception:
             pass
 
-    # 3. Fallback: Open-Meteo Geocoding
+    # 4. Fallback: Open-Meteo Geocoding
     if not results:
         try:
             res = requests.get(
@@ -677,7 +727,6 @@ def search_places_photon(searchterm: str):
             pass
 
     return results
-
 @st.cache_data(ttl=86400)
 def _fetch_reverse_geocode(lat, lon):
     try:
