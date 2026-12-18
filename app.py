@@ -544,7 +544,7 @@ CROP_NAMES = {
     "papaya": {"বাংলা (Bengali)": "পেঁপে", "हिन्दी (Hindi)": "पपीता"},
     "coconut": {"বাংলা (Bengali)": "নারিকেল", "हिन्दी (Hindi)": "नारियल"},
     "cotton": {"বাংলা (Bengali)": "তুলা", "हिन्दी (Hindi)": "कपास"},
-    "jute": {"বাংলা (Bengali)": "পাট", "हिन्दी (Hindi)": "जूট (पटसन)"},
+    "jute": {"বাংলা (Bengali)": "পাট", "हिन्दी (Hindi)": "जूट (पटसन)"},
     "coffee": {"বাংলা (Bengali)": "কফি", "हिन्दी (Hindi)": "कॉफ़ी"},
 }
 
@@ -1758,7 +1758,7 @@ WHATSAPP_SVG = (
     '</svg>'
 )
 
-with st.expander("ℹ️ About Us & Contact", expanded=False):
+with st.expander("ℹ️ About Us & Contact", expanded=True):
     st.markdown(
         "**KISAAN-NOVA** is an AI-powered agricultural advisory app built to help farmers "
         "choose ranked crops, check 7-day spray weather, and estimate profit with no soil lab report needed."
