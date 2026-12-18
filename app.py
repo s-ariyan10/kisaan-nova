@@ -1299,13 +1299,15 @@ def map_drawer():
                     st.session_state.pin_lon = clicked_lon
                     rerun_fragment()
 
-        # Coordinates hidden by default
+        # Coordinates hidden by default (initialized safely above the expander)
+        new_lat = float(st.session_state.pin_lat)
+        new_lon = float(st.session_state.pin_lon)
         with st.expander("🎯 " + T["fine_tune"], expanded=False):
             col_lat, col_lon = st.columns(2)
             with col_lat:
-                new_lat = st.number_input("Latitude", value=float(st.session_state.pin_lat), format="%.5f")
+                new_lat = st.number_input("Latitude", value=new_lat, format="%.5f")
             with col_lon:
-                new_lon = st.number_input("Longitude", value=float(st.session_state.pin_lon), format="%.5f")
+                new_lon = st.number_input("Longitude", value=new_lon, format="%.5f")
 
         if st.button("✅ Confirm This Location", type="primary", use_container_width=True):
             st.session_state.map_lat = float(new_lat)
