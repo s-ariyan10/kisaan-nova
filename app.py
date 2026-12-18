@@ -11,6 +11,7 @@ from streamlit_js_eval import get_geolocation
 from google import genai
 import folium
 from streamlit_folium import st_folium
+from streamlit_searchbox import st_searchbox
 
 st.set_page_config(
     page_title="Smart Crop Advisor",
@@ -615,6 +616,29 @@ def geocode_city(city_name):
         return r["latitude"], r["longitude"], f"{r.get('name')}, {r.get('admin1', '')}, {r.get('country', '')}"
     return None, None, None
 
+def search_places_photon(searchterm: str):
+    if not searchterm or len(searchterm.strip()) < 3:
+        return []
+    try:
+        res = requests.get(
+            "https://photon.komoot.io/api/",
+            params={"q": searchterm.strip(), "limit": 6, "lang": "en"},
+            timeout=5,
+        )
+        res.raise_for_status()
+        features = res.json().get("features", [])
+        results = []
+        for f in features:
+            p = f.get("properties", {})
+            coords = f["geometry"]["coordinates"]  # [lon, lat]
+            title = p.get("name") or p.get("city") or p.get("county") or "Location"
+            sub = ", ".join([x for x in [p.get("district"), p.get("county"), p.get("state")] if x])
+            label = f"{title} — {sub}" if sub else title
+            results.append((label, (float(coords[1]), float(coords[0]), title)))
+        return results
+    except Exception:
+        return []
+
 @st.cache_data(ttl=86400)
 def _fetch_reverse_geocode(lat, lon):
     try:
@@ -942,7 +966,7 @@ loc_mode = st.radio(
     label_visibility="collapsed",
 )
 
-# 2. Interactive two-way synced map (streamlit-folium, Red Moving Pin, Satellite + Street switcher)
+# 2. Rapido-style autocomplete search + interactive two-way synced map
 if loc_mode == "🗺️ Pick Location on Map":
     c_open, c_close = st.columns([2, 1])
     with c_open:
@@ -958,23 +982,25 @@ if loc_mode == "🗺️ Pick Location on Map":
             st.rerun()
 
     if st.session_state.show_map:
-        st.subheader("🗺️ Search or Click the Map to Pick Your Location")
-        st.caption("Click anywhere on the map to move the red pin — use the top-right layer button to switch between Satellite and Street Map.")
+        st.subheader("🗺️ Search or Pick Your Location")
+        st.caption("Type 3+ letters for live suggestions, or click the map to move the red pin — coordinates update automatically.")
 
-        map_q = st.text_input("Search village, town, or city", placeholder="Type a place name and press Enter...")
-        if map_q:
-            f_lat, f_lon, f_name = geocode_city(map_q)
-            if f_lat is not None:
-                if round(f_lat, 5) != round(st.session_state.map_lat, 5) or round(f_lon, 5) != round(st.session_state.map_lon, 5):
-                    st.session_state.map_lat = float(f_lat)
-                    st.session_state.map_lon = float(f_lon)
-                    st.caption(f"Jumped to: {f_name}")
-            else:
-                st.warning("Place not found. Try adding the district or state name.")
+        # Live autocomplete search bar (Rapido-style)
+        selected_place = st_searchbox(
+            search_places_photon,
+            placeholder="Search village, landmark, road, or city...",
+            key="rapido_place_search",
+        )
+        if selected_place:
+            p_lat, p_lon, p_title = selected_place
+            if (round(p_lat, 5), round(p_lon, 5)) != (round(st.session_state.map_lat, 5), round(st.session_state.map_lon, 5)):
+                st.session_state.map_lat = p_lat
+                st.session_state.map_lon = p_lon
+                st.rerun()
 
         m = folium.Map(
             location=[st.session_state.map_lat, st.session_state.map_lon],
-            zoom_start=15,
+            zoom_start=16,
             max_zoom=20,
             tiles=None,
         )
@@ -1003,7 +1029,6 @@ if loc_mode == "🗺️ Pick Location on Map":
             tooltip="Selected Location",
             icon=folium.Icon(color="red", icon="map-pin", prefix="fa"),
         ).add_to(m)
-
         folium.LayerControl(position="topright").add_to(m)
 
         map_output = st_folium(
@@ -1014,7 +1039,7 @@ if loc_mode == "🗺️ Pick Location on Map":
             key="crop_map",
         )
 
-        # Move the red pin & update coordinates whenever the user clicks a new spot
+        # Move the red pin & update coordinates automatically when clicked
         if map_output and map_output.get("last_clicked"):
             clicked_lat = float(map_output["last_clicked"]["lat"])
             clicked_lon = float(map_output["last_clicked"]["lng"])
