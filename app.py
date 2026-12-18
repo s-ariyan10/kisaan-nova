@@ -903,14 +903,11 @@ Recent Chat:
 
 Question: {question}"""
 
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                thinking_config=types.ThinkingConfig(thinking_budget=0)
-            ),
+        interaction = client.interactions.create(
+            model="gemini-3.5-flash-lite",
+            input=prompt,
         )
-        return response.text
+        return interaction.output_text
     except Exception as e:
         return f"⚠️ Error: {e}"
 
