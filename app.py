@@ -134,16 +134,25 @@ CSS = """
   /* ---------- Tabs ---------- */
   button[data-baseweb="tab"] { font-weight: 600; padding: 8px 12px; }
 
-  /* ---------- Floating AI bubble ---------- */
-  div[data-testid="stPopover"] { position: fixed !important; bottom: 24px !important; right: 24px !important; z-index: 99999 !important; }
-  div[data-testid="stPopover"] > button {
-    width: 56px !important; height: 56px !important; padding: 0 !important; border-radius: 50% !important;
-    background-color: #16a34a !important; color: #ffffff !important; font-size: 26px !important;
+  /* ---------- Floating AI bubble (bottom-right, Meta-AI style) ---------- */
+  .st-key-ai_fab { position: fixed !important; bottom: 22px; right: 20px; z-index: 99999; width: 58px; height: 58px; }
+  .st-key-ai_fab div[data-testid="stPopover"] { position: static !important; }
+  .st-key-ai_fab button {
+    width: 58px !important; height: 58px !important; padding: 0 !important; border-radius: 50% !important;
+    background: linear-gradient(135deg, #16a34a, #0d9488) !important; color: #ffffff !important;
+    font-size: 26px !important; border: none !important;
     display: flex !important; align-items: center !important; justify-content: center !important;
-    border: none !important; box-shadow: 0 6px 20px rgba(0,0,0,0.35) !important; transition: transform 0.2s ease !important;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35) !important; transition: transform 0.18s ease !important;
   }
-  div[data-testid="stPopover"] > button svg { display: none !important; }
-  div[data-testid="stPopover"] > button:hover { background-color: #15803d !important; transform: scale(1.08) !important; }
+  .st-key-ai_fab button svg { display: none !important; }
+  .st-key-ai_fab button:hover { transform: scale(1.08) !important; }
+
+  /* Small chat panel that pops up above the bubble */
+  div[data-testid="stPopoverBody"] {
+    width: min(370px, 92vw) !important; max-width: 92vw !important; max-height: 72vh !important;
+    overflow-y: auto !important; border-radius: 18px !important;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.35) !important;
+  }
 
   /* ---------- Mobile polish ---------- */
   @media (max-width: 768px) {
@@ -157,8 +166,8 @@ CSS = """
     .stat .s-value { font-size: 0.98rem; }
     .crop-name { font-size: 1.02rem; }
     button[data-baseweb="tab"] { padding: 6px 9px; font-size: 0.85rem; }
-    div[data-testid="stPopover"] { bottom: 18px !important; right: 16px !important; }
-    div[data-testid="stPopover"] > button { width: 52px !important; height: 52px !important; font-size: 24px !important; }
+    .st-key-ai_fab { bottom: 16px; right: 14px; width: 52px; height: 52px; }
+    .st-key-ai_fab button { width: 52px !important; height: 52px !important; font-size: 24px !important; }
   }
 </style>
 """
@@ -1177,8 +1186,30 @@ else:
         format_func=lambda o: LOC_SHORT[o], label_visibility="collapsed",
     )
 
+# ---------------- FRAGMENT HELPERS (rerun only the widget, not the whole app) ----------------
+_fragment = getattr(st, "fragment", None) or getattr(st, "experimental_fragment", None)
+if _fragment is None:
+    def _fragment(fn):
+        return fn
+
+def rerun_fragment():
+    try:
+        st.rerun(scope="fragment")
+    except Exception:
+        st.rerun()
+
+MAP_STYLES = {
+    "🛰️ Satellite": "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+    "🗺️ Street": "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+}
+
 # ---------------- MAP DRAWER (search bar + map + Confirm; coordinates tucked away) ----------------
-if loc_mode == LOC_OPTIONS[0]:
+@_fragment
+def map_drawer():
+    if "pin_lat" not in st.session_state:
+        st.session_state.pin_lat = st.session_state.map_lat
+        st.session_state.pin_lon = st.session_state.map_lon
+
     c_open, c_close = st.columns([2, 1])
     with c_open:
         if st.button(
@@ -1186,90 +1217,106 @@ if loc_mode == LOC_OPTIONS[0]:
             use_container_width=True,
         ):
             st.session_state.show_map = True
+            st.session_state.pin_lat = st.session_state.map_lat
+            st.session_state.pin_lon = st.session_state.map_lon
             st.rerun()
     with c_close:
         if st.session_state.show_map and st.button("Hide Map", use_container_width=True):
             st.session_state.show_map = False
             st.rerun()
 
-    if st.session_state.show_map:
-        with card("card-map"):
-            st.caption("Type 3+ letters for live suggestions, or tap the map to move the red pin.")
+    if not st.session_state.show_map:
+        return
 
-            selected_place = st_searchbox(
-                search_places_photon,
-                placeholder="Search village, landmark, road, or city...",
-                debounce=300,
-                key="rapido_place_search",
+    with card("card-map"):
+        st.caption("Type 3+ letters for live suggestions, or tap the map to move the red pin. Press Confirm when done.")
+
+        selected_place = st_searchbox(
+            search_places_photon,
+            placeholder="Search village, landmark, road, or city...",
+            debounce=300,
+            key="rapido_place_search",
+        )
+        # Only jump when the user picks a NEW search result (prevents fighting map clicks)
+        if selected_place and selected_place != st.session_state.get("last_search_result"):
+            p_lat, p_lon, p_title = selected_place
+            st.session_state.last_search_result = selected_place
+            st.session_state.pin_lat = float(p_lat)
+            st.session_state.pin_lon = float(p_lon)
+            st.session_state.map_zoom = 16
+            rerun_fragment()
+
+        # Satellite / Street toggle lives in session state, so it never resets
+        style_options = list(MAP_STYLES.keys())
+        if hasattr(st, "segmented_control"):
+            map_style = st.segmented_control(
+                "Map style", style_options, default=style_options[0],
+                label_visibility="collapsed", key="map_style",
+            ) or st.session_state.get("_last_map_style", style_options[0])
+        else:
+            map_style = st.radio(
+                "Map style", style_options, horizontal=True,
+                label_visibility="collapsed", key="map_style",
             )
+        st.session_state["_last_map_style"] = map_style
 
-            # Only jump when the user picks a NEW search result (prevents fighting map clicks)
-            if selected_place and selected_place != st.session_state.get("last_search_result"):
-                p_lat, p_lon, p_title = selected_place
-                st.session_state.last_search_result = selected_place
-                st.session_state.map_lat = float(p_lat)
-                st.session_state.map_lon = float(p_lon)
-                st.session_state.map_zoom = 16
-                st.rerun()
+        m = folium.Map(
+            location=[st.session_state.pin_lat, st.session_state.pin_lon],
+            zoom_start=st.session_state.get("map_zoom", 16),
+            max_zoom=20,
+            tiles=None,
+            control_scale=True,
+            prefer_canvas=True,
+        )
+        folium.TileLayer(
+            tiles=MAP_STYLES[map_style], attr="Google", name=map_style, max_zoom=20,
+        ).add_to(m)
+        folium.Marker(
+            [st.session_state.pin_lat, st.session_state.pin_lon],
+            tooltip="Selected Location",
+            icon=folium.Icon(color="red", icon="map-pin", prefix="fa"),
+        ).add_to(m)
 
-            current_zoom = st.session_state.get("map_zoom", 16)
+        map_output = st_folium(
+            m,
+            height=400,
+            use_container_width=True,
+            returned_objects=["last_clicked", "zoom"],
+            key=f"crop_map_{style_options.index(map_style)}",
+        )
 
-            m = folium.Map(
-                location=[st.session_state.map_lat, st.session_state.map_lon],
-                zoom_start=current_zoom,
-                max_zoom=20,
-                tiles=None,
-            )
-            folium.TileLayer(
-                tiles="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
-                attr="Google", name="Satellite + Labels", max_zoom=20, overlay=False, control=True,
-            ).add_to(m)
-            folium.TileLayer(
-                tiles="https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-                attr="Google", name="Street Map", max_zoom=20, overlay=False, control=True,
-            ).add_to(m)
-            folium.Marker(
-                [st.session_state.map_lat, st.session_state.map_lon],
-                tooltip="Selected Location",
-                icon=folium.Icon(color="red", icon="map-pin", prefix="fa"),
-            ).add_to(m)
-            folium.LayerControl(position="topright").add_to(m)
+        if map_output:
+            if map_output.get("zoom"):
+                st.session_state.map_zoom = map_output["zoom"]
+            if map_output.get("last_clicked"):
+                clicked_lat = float(map_output["last_clicked"]["lat"])
+                clicked_lon = float(map_output["last_clicked"]["lng"])
+                if (
+                    round(clicked_lat, 5) != round(st.session_state.pin_lat, 5)
+                    or round(clicked_lon, 5) != round(st.session_state.pin_lon, 5)
+                ):
+                    st.session_state.pin_lat = clicked_lat
+                    st.session_state.pin_lon = clicked_lon
+                    rerun_fragment()
 
-            map_output = st_folium(
-                m,
-                height=420,
-                use_container_width=True,
-                returned_objects=["last_clicked", "zoom"],
-                key="crop_map",
-            )
+        # Coordinates hidden by default
+        with st.expander("🎯 " + T["fine_tune"], expanded=False):
+            col_lat, col_lon = st.columns(2)
+            with col_lat:
+                new_lat = st.number_input("Latitude", value=float(st.session_state.pin_lat), format="%.5f")
+            with col_lon:
+                new_lon = st.number_input("Longitude", value=float(st.session_state.pin_lon), format="%.5f")
 
-            if map_output:
-                if map_output.get("zoom"):
-                    st.session_state.map_zoom = map_output["zoom"]
-                if map_output.get("last_clicked"):
-                    clicked_lat = float(map_output["last_clicked"]["lat"])
-                    clicked_lon = float(map_output["last_clicked"]["lng"])
-                    if (
-                        round(clicked_lat, 5) != round(st.session_state.map_lat, 5)
-                        or round(clicked_lon, 5) != round(st.session_state.map_lon, 5)
-                    ):
-                        st.session_state.map_lat = clicked_lat
-                        st.session_state.map_lon = clicked_lon
-                        st.rerun()
+        if st.button("✅ Confirm This Location", type="primary", use_container_width=True):
+            st.session_state.map_lat = float(new_lat)
+            st.session_state.map_lon = float(new_lon)
+            st.session_state.pin_lat = float(new_lat)
+            st.session_state.pin_lon = float(new_lon)
+            st.session_state.show_map = False
+            st.rerun()
 
-            # Coordinates hidden by default
-            with st.expander("🎯 " + T["fine_tune"], expanded=False):
-                col_lat, col_lon = st.columns(2)
-                with col_lat:
-                    new_lat = st.number_input("Latitude", value=float(st.session_state.map_lat), format="%.5f")
-                with col_lon:
-                    new_lon = st.number_input("Longitude", value=float(st.session_state.map_lon), format="%.5f")
-
-            if st.button("✅ Confirm This Location", type="primary", use_container_width=True):
-                st.session_state.map_lat = float(new_lat)
-                st.session_state.map_lon = float(new_lon)
-                st.session_state.show_map = False
-                st.rerun()
+if loc_mode == LOC_OPTIONS[0]:
+    map_drawer()
 
 # ---------------- SETUP CARD ----------------
 with card("card-setup"):
@@ -1567,11 +1614,12 @@ Top Recommended Crops:
 else:
     farm_context = f"Location: {loc_label} ({lat:.4f}, {lon:.4f}), Land Area: {acres:.2f} acres, Soil pH: {custom_ph}. (User has not run the full crop analysis yet.)"
 
-with st.popover("🌿", help="AI Farming Assistant"):
+@_fragment
+def ai_chat(farm_context, lang):
     st.markdown("**🌱 AI Farming Assistant**")
     st.caption("Ask about crops, fertilizer, irrigation, or market tips.")
 
-    chat_container = st.container(height=320)
+    chat_container = st.container(height=300)
     with chat_container:
         if not st.session_state.ai_messages:
             st.info("Hi! Ask me anything about your farmland or recommended crops.")
@@ -1597,3 +1645,20 @@ with st.popover("🌿", help="AI Farming Assistant"):
                     reply = ask_farm_ai(user_q.strip(), farm_context, lang, st.session_state.ai_messages[:-1])
                     st.markdown(reply)
         st.session_state.ai_messages.append({"role": "assistant", "content": reply})
+
+try:
+    ai_fab = st.container(key="ai_fab")
+except TypeError:
+    # Older Streamlit: no container keys, pin the popover button directly
+    ai_fab = st.container()
+    st.markdown(
+        "<style>div[data-testid='stPopover']{position:fixed!important;bottom:22px!important;right:20px!important;z-index:99999!important;}"
+        "div[data-testid='stPopover']>button{width:56px!important;height:56px!important;border-radius:50%!important;"
+        "background:#16a34a!important;color:#fff!important;font-size:26px!important;padding:0!important;border:none!important;}"
+        "div[data-testid='stPopover']>button svg{display:none!important;}</style>",
+        unsafe_allow_html=True,
+    )
+
+with ai_fab:
+    with st.popover("🌿", help="AI Farming Assistant"):
+        ai_chat(farm_context, lang)
