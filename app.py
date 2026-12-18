@@ -34,6 +34,25 @@ CSS = """
   }
   .block-container { padding-top: 3.2rem; padding-bottom: 5.5rem; max-width: 1180px; }
 
+  /* ---------- Compact Language Picker (top-right corner) ---------- */
+  .st-key-lang_corner {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: -10px;
+  }
+  .st-key-lang_corner div[data-testid="stSelectbox"] {
+    width: 118px !important;
+    max-width: 118px !important;
+  }
+  .st-key-lang_corner div[data-baseweb="select"] > div {
+    min-height: 32px !important;
+    padding: 0 8px !important;
+    font-size: 0.80rem !important;
+    border-radius: 999px !important;
+    border: 1px solid var(--card-border) !important;
+    background: var(--card-bg) !important;
+  }
+
   /* ---------- Hero banner (KISAAN-NOVA) ---------- */
   .hero {
     background: linear-gradient(135deg, #072213 0%, #0d331d 60%, #061c10 100%);
@@ -157,8 +176,15 @@ CSS = """
   /* ---------- Tabs ---------- */
   button[data-baseweb="tab"] { font-weight: 600; padding: 8px 12px; }
 
-  /* ---------- Floating AI bubble (bottom-right, Meta-AI style) ---------- */
-  .st-key-ai_fab { position: fixed !important; bottom: 22px; right: 20px; z-index: 99999; width: 58px; height: 58px; }
+  /* ---------- Floating AI bubble (lifted above Streamlit badge) ---------- */
+  .st-key-ai_fab {
+    position: fixed !important;
+    bottom: 84px !important;
+    right: 20px !important;
+    z-index: 99999 !important;
+    width: 58px !important;
+    height: 58px !important;
+  }
   .st-key-ai_fab div[data-testid="stPopover"] { position: static !important; }
   .st-key-ai_fab button {
     width: 58px !important; height: 58px !important; padding: 0 !important; border-radius: 50% !important;
@@ -189,7 +215,7 @@ CSS = """
     .stat .s-value { font-size: 0.98rem; }
     .crop-name { font-size: 1.02rem; }
     button[data-baseweb="tab"] { padding: 6px 9px; font-size: 0.85rem; }
-    .st-key-ai_fab { bottom: 16px; right: 14px; width: 52px; height: 52px; }
+    .st-key-ai_fab { bottom: 76px !important; right: 14px !important; width: 52px !important; height: 52px !important; }
     .st-key-ai_fab button { width: 52px !important; height: 52px !important; font-size: 24px !important; }
   }
 </style>
@@ -250,6 +276,12 @@ def crop_card_html(rank, name, risk_level, net_profit, score, duration, match_la
     )
 
 # ---------------- TRANSLATIONS ----------------
+LANG_SHORT = {
+    "English": "🌐 EN",
+    "বাংলা (Bengali)": "🌐 বাংলা",
+    "हिन्दी (Hindi)": "🌐 हिन्दी",
+}
+
 LANG_TEXT = {
     "English": {
         "title": "KISAAN-NOVA",
@@ -1157,12 +1189,23 @@ Question: {question}"""
     except Exception as e:
         return f"⚠️ Error: {e}"
 
-# ---------------- HEADER (KISAAN-NOVA hero banner + step badges) ----------------
-lang_col, _ = st.columns([1.2, 2.8])
-with lang_col:
-    lang = st.selectbox("🌐 Language / ভাষা / भाषा", list(LANG_TEXT.keys()), label_visibility="collapsed")
+# ---------------- COMPACT CORNER LANGUAGE PICKER ----------------
+try:
+    lang_box = st.container(key="lang_corner")
+except TypeError:
+    _, lang_box = st.columns([4.2, 1.0])
+
+with lang_box:
+    lang = st.selectbox(
+        "Language",
+        list(LANG_TEXT.keys()),
+        format_func=lambda k: LANG_SHORT[k],
+        label_visibility="collapsed",
+        key="lang_selector",
+    )
 T = LANG_TEXT[lang]
 
+# ---------------- HEADER (KISAAN-NOVA hero banner + step badges) ----------------
 st.markdown(
     '<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@900&display=swap" rel="stylesheet">'
     '<div class="hero">'
@@ -1624,7 +1667,7 @@ if st.session_state.analyzed:
 else:
     st.info(T["prompt"])
 
-# ---------------- FLOATING AI ASSISTANT BUBBLE (ALWAYS VISIBLE) ----------------
+# ---------------- FLOATING AI ASSISTANT BUBBLE (ALWAYS VISIBLE ABOVE BADGE) ----------------
 if "ai_messages" not in st.session_state:
     st.session_state.ai_messages = []
 
@@ -1679,7 +1722,7 @@ try:
 except TypeError:
     ai_fab = st.container()
     st.markdown(
-        "<style>div[data-testid='stPopover']{position:fixed!important;bottom:22px!important;right:20px!important;z-index:99999!important;}"
+        "<style>div[data-testid='stPopover']{position:fixed!important;bottom:84px!important;right:20px!important;z-index:99999!important;}"
         "div[data-testid='stPopover']>button{width:56px!important;height:56px!important;border-radius:50%!important;"
         "background:#16a34a!important;color:#fff!important;font-size:26px!important;padding:0!important;border:none!important;}"
         "div[data-testid='stPopover']>button svg{display:none!important;}</style>",
