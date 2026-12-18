@@ -942,7 +942,7 @@ loc_mode = st.radio(
     label_visibility="collapsed",
 )
 
-# 2. Interactive two-way synced map (streamlit-folium, Satellite + Street switcher)
+# 2. Interactive two-way synced map (streamlit-folium, Red Moving Pin, Satellite + Street switcher)
 if loc_mode == "🗺️ Pick Location on Map":
     c_open, c_close = st.columns([2, 1])
     with c_open:
@@ -959,7 +959,7 @@ if loc_mode == "🗺️ Pick Location on Map":
 
     if st.session_state.show_map:
         st.subheader("🗺️ Search or Click the Map to Pick Your Location")
-        st.caption("Click anywhere on the map to drop the pin instantly — use the top-right layer button to switch between Satellite and Street Map.")
+        st.caption("Click anywhere on the map to move the red pin — use the top-right layer button to switch between Satellite and Street Map.")
 
         map_q = st.text_input("Search village, town, or city", placeholder="Type a place name and press Enter...")
         if map_q:
@@ -997,16 +997,13 @@ if loc_mode == "🗺️ Pick Location on Map":
             control=True,
         ).add_to(m)
 
-        # Current saved location pin (blue)
+        # Red pin at the active location
         folium.Marker(
             [st.session_state.map_lat, st.session_state.map_lon],
-            tooltip="Current Location",
-            icon=folium.Icon(color="blue", icon="map-pin", prefix="fa"),
+            tooltip="Selected Location",
+            icon=folium.Icon(color="red", icon="map-pin", prefix="fa"),
         ).add_to(m)
 
-        # Instant popup showing exact clicked coordinates (zero lag, no reload)
-        m.add_child(folium.LatLngPopup())
-        # Layer switcher for Satellite vs Street Map
         folium.LayerControl(position="topright").add_to(m)
 
         map_output = st_folium(
@@ -1017,15 +1014,20 @@ if loc_mode == "🗺️ Pick Location on Map":
             key="crop_map",
         )
 
-        clicked = map_output.get("last_clicked") if map_output else None
-        active_lat = float(clicked["lat"]) if clicked else float(st.session_state.map_lat)
-        active_lon = float(clicked["lng"]) if clicked else float(st.session_state.map_lon)
+        # Move the red pin & update coordinates whenever the user clicks a new spot
+        if map_output and map_output.get("last_clicked"):
+            clicked_lat = float(map_output["last_clicked"]["lat"])
+            clicked_lon = float(map_output["last_clicked"]["lng"])
+            if round(clicked_lat, 5) != round(st.session_state.map_lat, 5) or round(clicked_lon, 5) != round(st.session_state.map_lon, 5):
+                st.session_state.map_lat = clicked_lat
+                st.session_state.map_lon = clicked_lon
+                st.rerun()
 
         col_lat, col_lon, col_btn = st.columns([1.2, 1.2, 1.2])
         with col_lat:
-            new_lat = st.number_input("Latitude", value=active_lat, format="%.5f")
+            new_lat = st.number_input("Latitude", value=float(st.session_state.map_lat), format="%.5f")
         with col_lon:
-            new_lon = st.number_input("Longitude", value=active_lon, format="%.5f")
+            new_lon = st.number_input("Longitude", value=float(st.session_state.map_lon), format="%.5f")
         with col_btn:
             st.write("")
             st.write("")
