@@ -617,27 +617,66 @@ def geocode_city(city_name):
     return None, None, None
 
 def search_places_photon(searchterm: str):
-    if not searchterm or len(searchterm.strip()) < 3:
+    q = (searchterm or "").strip()
+    if len(q) < 3:
         return []
+
+    headers = {"User-Agent": "SmartCropAdvisor/1.0 (https://ariyan-crop-advisor.streamlit.app)"}
+    results = []
+
+    # 1. Try Photon (fast autocomplete, biased near West Bengal / India)
     try:
         res = requests.get(
             "https://photon.komoot.io/api/",
-            params={"q": searchterm.strip(), "limit": 6, "lang": "en"},
+            params={"q": q, "limit": 6, "lang": "en", "lat": 22.44, "lon": 88.43},
+            headers=headers,
             timeout=5,
         )
         res.raise_for_status()
-        features = res.json().get("features", [])
-        results = []
-        for f in features:
+        for f in res.json().get("features", []):
             p = f.get("properties", {})
-            coords = f["geometry"]["coordinates"]  # [lon, lat]
+            coords = f["geometry"]["coordinates"]
             title = p.get("name") or p.get("city") or p.get("county") or "Location"
             sub = ", ".join([x for x in [p.get("district"), p.get("county"), p.get("state")] if x])
             label = f"{title} — {sub}" if sub else title
             results.append((label, (float(coords[1]), float(coords[0]), title)))
-        return results
     except Exception:
-        return []
+        pass
+
+    # 2. Fallback: Nominatim (OpenStreetMap) for small Indian villages like Swaruppur
+    if not results:
+        try:
+            res = requests.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": f"{q}, India", "format": "json", "limit": 6, "addressdetails": 1},
+                headers=headers,
+                timeout=6,
+            )
+            res.raise_for_status()
+            for item in res.json():
+                disp = item.get("display_name", q)
+                short = ", ".join(disp.split(",")[:4])
+                results.append((short, (float(item["lat"]), float(item["lon"]), short.split(",")[0])))
+        except Exception:
+            pass
+
+    # 3. Fallback: Open-Meteo Geocoding
+    if not results:
+        try:
+            res = requests.get(
+                "https://geocoding-api.open-meteo.com/v1/search",
+                params={"name": q, "count": 6, "language": "en", "format": "json"},
+                timeout=5,
+            )
+            res.raise_for_status()
+            for r in res.json().get("results", []):
+                sub = ", ".join([x for x in [r.get("admin2"), r.get("admin1"), r.get("country")] if x])
+                label = f"{r.get('name')} — {sub}" if sub else r.get("name")
+                results.append((label, (float(r["latitude"]), float(r["longitude"]), r.get("name"))))
+        except Exception:
+            pass
+
+    return results
 
 @st.cache_data(ttl=86400)
 def _fetch_reverse_geocode(lat, lon):
@@ -985,10 +1024,11 @@ if loc_mode == "🗺️ Pick Location on Map":
         st.subheader("🗺️ Search or Pick Your Location")
         st.caption("Type 3+ letters for live suggestions, or click the map to move the red pin — coordinates update automatically.")
 
-        # Live autocomplete search bar (Rapido-style)
+        # Live autocomplete search bar (Photon -> Nominatim -> Open-Meteo fallback)
         selected_place = st_searchbox(
             search_places_photon,
             placeholder="Search village, landmark, road, or city...",
+            debounce=300,
             key="rapido_place_search",
         )
         if selected_place:
