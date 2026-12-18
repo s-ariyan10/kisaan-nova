@@ -40,9 +40,9 @@ def apply_styles(image_file="bg.png"):
         f"""
         <style>
           {bg_css}
-          .block-container {{ padding-top: 4rem; padding-bottom: 2.5rem; max-width: 1180px; }}
+          .block-container {{ padding-top: 4rem; padding-bottom: 5.5rem; max-width: 1180px; }}
           @media (max-width: 768px) {{
-            .block-container {{ padding-left: 0.9rem; padding-right: 0.9rem; padding-top: 3.8rem; }}
+            .block-container {{ padding-left: 0.9rem; padding-right: 0.9rem; padding-top: 3.8rem; padding-bottom: 5.5rem; }}
             div[data-testid="stMetric"] {{ padding: 8px 10px; border-radius: 10px; background: rgba(128,128,128,0.08); }}
           }}
           div[data-testid="stMetric"] {{
@@ -78,6 +78,40 @@ def apply_styles(image_file="bg.png"):
             margin-top: 4px;
           }}
           .wa-btn:hover {{ background-color: #1ebe5d; }}
+
+          /* Pin the AI assistant popover to the bottom-right corner */
+          div[data-testid="stPopover"] {{
+            position: fixed !important;
+            bottom: 24px !important;
+            right: 24px !important;
+            z-index: 99999 !important;
+          }}
+          /* Style the trigger button as a floating green bubble */
+          div[data-testid="stPopover"] > button {{
+            background-color: #16a34a !important;
+            color: #ffffff !important;
+            border-radius: 999px !important;
+            padding: 14px 20px !important;
+            font-size: 16px !important;
+            font-weight: 600 !important;
+            border: none !important;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35) !important;
+            transition: transform 0.2s ease !important;
+          }}
+          div[data-testid="stPopover"] > button:hover {{
+            background-color: #15803d !important;
+            transform: scale(1.05) !important;
+          }}
+          @media (max-width: 768px) {{
+            div[data-testid="stPopover"] {{
+              bottom: 18px !important;
+              right: 16px !important;
+            }}
+            div[data-testid="stPopover"] > button {{
+              padding: 12px 16px !important;
+              font-size: 14px !important;
+            }}
+          }}
         </style>
         """,
         unsafe_allow_html=True,
@@ -1276,7 +1310,6 @@ if st.session_state.analyzed:
             f"#{rank}  {disp_name}  —  {T['profit']}: ₹{default_profit:,.0f}  |  {guide['duration']}  |  Risk: {risk_level}",
             expanded=(rank <= 2),
         ):
-            # Optional Custom Local Mandi Price & Yield Override
             with st.container():
                 st.caption(f"💡 **{T['override']}** (updates profit live below)")
                 ov1, ov2 = st.columns(2)
@@ -1377,14 +1410,15 @@ if st.session_state.analyzed:
             unsafe_allow_html=True,
         )
 
-    # ---------------- AI FARMING ASSISTANT ----------------
-    st.divider()
-    st.subheader("🤖 AI Farming Assistant")
-    st.caption("Ask anything about your recommended crops, fertilizer schedule, pest control, irrigation, or local market tips.")
+    st.info(T["note"])
+else:
+    st.info(T["prompt"])
 
-    if "ai_messages" not in st.session_state:
-        st.session_state.ai_messages = []
+# ---------------- FLOATING AI ASSISTANT BUBBLE (ALWAYS VISIBLE) ----------------
+if "ai_messages" not in st.session_state:
+    st.session_state.ai_messages = []
 
+if st.session_state.analyzed and "rows" in locals():
     top_crops_summary = "\n".join([
         f"- #{r['Rank']} {r['Crop']}: Profit ₹{r['Est. Net Profit (₹)']:,}, Duration {r['Duration']}, Risk {r['Risk Level']}"
         for r in rows[:6]
@@ -1395,23 +1429,36 @@ Weather: {avg_temp}°C avg, {humidity}% humidity, ~{est_rainfall} mm seasonal ra
 Soil pH: {custom_ph}, Nitrogen index: {soil_n}, Phosphorus: {soil['P']}, Potassium: {soil['K']}
 Top Recommended Crops:
 {top_crops_summary}"""
-
-    for msg in st.session_state.ai_messages:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-    user_q = st.chat_input("Ask e.g. 'How much urea should I use?' or 'Best low-water crop here?'")
-    if user_q:
-        st.session_state.ai_messages.append({"role": "user", "content": user_q})
-        with st.chat_message("user"):
-            st.markdown(user_q)
-
-        with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
-                reply = ask_farm_ai(user_q, farm_context, lang, st.session_state.ai_messages[:-1])
-                st.markdown(reply)
-        st.session_state.ai_messages.append({"role": "assistant", "content": reply})
-
-    st.info(T["note"])
 else:
-    st.info(T["prompt"])
+    farm_context = f"Location: {loc_label} ({lat:.4f}, {lon:.4f}), Land Area: {acres:.2f} acres, Soil pH: {custom_ph}. (User has not run the full crop analysis yet.)"
+
+with st.popover("🤖 AI Advisor"):
+    st.markdown("**🌱 AI Farming Assistant**")
+    st.caption("Ask about crops, fertilizer, irrigation, or market tips.")
+
+    chat_container = st.container(height=320)
+    with chat_container:
+        if not st.session_state.ai_messages:
+            st.info("Hi! Ask me anything about your farmland or recommended crops.")
+        for msg in st.session_state.ai_messages:
+            with st.chat_message(msg["role"]):
+                st.markdown(msg["content"])
+
+    with st.form("floating_ai_form", clear_on_submit=True):
+        user_q = st.text_input(
+            "Type your question...",
+            label_visibility="collapsed",
+            placeholder="Ask about crops, pH, fertilizer...",
+        )
+        send_btn = st.form_submit_button("Send", type="primary", use_container_width=True)
+
+    if send_btn and user_q.strip():
+        st.session_state.ai_messages.append({"role": "user", "content": user_q.strip()})
+        with chat_container:
+            with st.chat_message("user"):
+                st.markdown(user_q.strip())
+            with st.chat_message("assistant"):
+                with st.spinner("Thinking..."):
+                    reply = ask_farm_ai(user_q.strip(), farm_context, lang, st.session_state.ai_messages[:-1])
+                    st.markdown(reply)
+        st.session_state.ai_messages.append({"role": "assistant", "content": reply})
