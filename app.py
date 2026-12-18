@@ -1,5 +1,4 @@
 import streamlit as st
-import streamlit.components.v1 as components
 import numpy as np
 import pandas as pd
 import requests
@@ -10,7 +9,8 @@ from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
 from streamlit_js_eval import get_geolocation
 from google import genai
-from google.genai import types
+import folium
+from streamlit_folium import st_folium
 
 st.set_page_config(
     page_title="Smart Crop Advisor",
@@ -942,12 +942,12 @@ loc_mode = st.radio(
     label_visibility="collapsed",
 )
 
-# 2. Map picker sits HERE (upper side, before Land Area & Soil Profile)
+# 2. Interactive two-way synced map (streamlit-folium)
 if loc_mode == "🗺️ Pick Location on Map":
     c_open, c_close = st.columns([2, 1])
     with c_open:
         if st.button(
-            "🗺️ Open Smooth Interactive Map" if not st.session_state.show_map else "🔄 Reload Map View",
+            "🗺️ Open Interactive Map" if not st.session_state.show_map else "🔄 Reload Map View",
             use_container_width=True,
         ):
             st.session_state.show_map = True
@@ -958,198 +958,47 @@ if loc_mode == "🗺️ Pick Location on Map":
             st.rerun()
 
     if st.session_state.show_map:
-        st.subheader("🗺️ Search or Drag Map Under the Red Pin")
-        st.caption(
-            "1) Type 3+ letters in the **search bar inside the map** to pick a village/town from the live dropdown, or drag freely. "
-            "2) Click **Copy** or enter the coordinates shown in the dark pill below and click **Confirm This Location**."
+        st.subheader("🗺️ Search or Click the Map to Pick Your Location")
+        st.caption("Click anywhere on the map or search a village/town — Latitude & Longitude below update automatically.")
+
+        map_q = st.text_input("Search village, town, or city", placeholder="Type a place name and press Enter...")
+        if map_q:
+            f_lat, f_lon, f_name = geocode_city(map_q)
+            if f_lat is not None:
+                if round(f_lat, 5) != round(st.session_state.map_lat, 5) or round(f_lon, 5) != round(st.session_state.map_lon, 5):
+                    st.session_state.map_lat = float(f_lat)
+                    st.session_state.map_lon = float(f_lon)
+                    st.caption(f"Jumped to: {f_name}")
+            else:
+                st.warning("Place not found. Try adding the district or state name.")
+
+        m = folium.Map(
+            location=[st.session_state.map_lat, st.session_state.map_lon],
+            zoom_start=15,
+            tiles="https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+            attr="Google",
         )
+        folium.Marker(
+            [st.session_state.map_lat, st.session_state.map_lon],
+            tooltip="Selected Location",
+            icon=folium.Icon(color="red", icon="map-pin", prefix="fa"),
+        ).add_to(m)
 
-        start_lat = st.session_state.map_lat
-        start_lon = st.session_state.map_lon
+        map_output = st_folium(m, height=440, use_container_width=True, returned_objects=["last_clicked"])
 
-        map_html = f"""
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-          <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-          <style>
-            html, body, #map {{ height: 100%; width: 100%; margin: 0; padding: 0; font-family: sans-serif; }}
-            .search-container {{
-              position: absolute; top: 12px; left: 54px; z-index: 1000; width: 265px;
-            }}
-            .search-wrap {{
-              display: flex; gap: 6px; background: #fff; padding: 5px;
-              border-radius: 10px; box-shadow: 0 3px 12px rgba(0,0,0,0.28);
-            }}
-            .search-wrap input {{
-              border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 10px;
-              font-size: 13px; flex: 1; min-width: 0; outline: none; color: #111;
-            }}
-            .search-wrap button {{
-              background: #16a34a; color: #fff; border: none; border-radius: 6px;
-              padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
-            }}
-            .search-wrap button:hover {{ background: #15803d; }}
-            .suggestions {{
-              margin-top: 4px; background: #fff; border-radius: 8px;
-              box-shadow: 0 4px 14px rgba(0,0,0,0.25); max-height: 210px;
-              overflow-y: auto; display: none;
-            }}
-            .suggestion-item {{
-              padding: 8px 10px; font-size: 12.5px; color: #111; cursor: pointer;
-              border-bottom: 1px solid #f3f4f6;
-            }}
-            .suggestion-item:last-child {{ border-bottom: none; }}
-            .suggestion-item:hover {{ background: #f0fdf4; }}
-            .suggestion-sub {{ display: block; font-size: 11px; color: #6b7280; margin-top: 2px; }}
-            .center-pin {{
-              position: absolute; top: 50%; left: 50%; transform: translate(-50%, -100%);
-              z-index: 1000; pointer-events: none; font-size: 38px;
-              filter: drop-shadow(0 3px 4px rgba(0,0,0,0.45));
-            }}
-            .coord-box {{
-              position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
-              z-index: 1000; background: rgba(17, 24, 39, 0.92); color: #fff;
-              padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
-              box-shadow: 0 4px 12px rgba(0,0,0,0.3); white-space: nowrap;
-              display: flex; align-items: center; gap: 10px;
-            }}
-            .copy-btn {{
-              background: #2563eb; color: #fff; border: none; border-radius: 999px;
-              padding: 4px 10px; font-size: 12px; cursor: pointer;
-            }}
-          </style>
-        </head>
-        <body>
-          <div class="search-container">
-            <div class="search-wrap">
-              <input type="text" id="searchInput" placeholder="Search village, town, city..." autocomplete="off" />
-              <button onclick="searchPlace()">Go</button>
-            </div>
-            <div id="suggestions" class="suggestions"></div>
-          </div>
-          <div id="map"></div>
-          <div class="center-pin">📍</div>
-          <div class="coord-box">
-            <span id="coords">{start_lat:.5f}, {start_lon:.5f}</span>
-            <button class="copy-btn" onclick="copyCoords()">Copy</button>
-          </div>
-          <script>
-            var map = L.map('map', {{ zoomControl: true }}).setView([{start_lat}, {start_lon}], 15);
-            var hybrid = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={{x}}&y={{y}}&z={{z}}', {{
-              maxZoom: 20, attribution: 'Google'
-            }}).addTo(map);
-            var roads = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={{x}}&y={{y}}&z={{z}}', {{
-              maxZoom: 20, attribution: 'Google'
-            }});
-            L.control.layers({{ 'Satellite + Labels': hybrid, 'Google Roads': roads }}).addTo(map);
-
-            function updateCoords() {{
-              var c = map.getCenter();
-              document.getElementById('coords').innerText = c.lat.toFixed(5) + ', ' + c.lng.toFixed(5);
-            }}
-            map.on('move', updateCoords);
-            map.on('zoom', updateCoords);
-
-            function copyCoords() {{
-              var text = document.getElementById('coords').innerText;
-              navigator.clipboard.writeText(text);
-              var btn = document.querySelector('.copy-btn');
-              btn.innerText = 'Copied!';
-              setTimeout(function() {{ btn.innerText = 'Copy'; }}, 1500);
-            }}
-
-            var inputEl = document.getElementById('searchInput');
-            var suggBox = document.getElementById('suggestions');
-            var debounceTimer = null;
-
-            inputEl.addEventListener('input', function() {{
-              clearTimeout(debounceTimer);
-              var q = inputEl.value.trim();
-              if (q.length < 3) {{
-                suggBox.style.display = 'none';
-                suggBox.innerHTML = '';
-                return;
-              }}
-              debounceTimer = setTimeout(function() {{ fetchSuggestions(q); }}, 300);
-            }});
-
-            async function fetchSuggestions(q) {{
-              try {{
-                var res = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=6&lang=en');
-                var data = await res.json();
-                suggBox.innerHTML = '';
-                if (data.features && data.features.length > 0) {{
-                  data.features.forEach(function(f) {{
-                    var p = f.properties || {{}};
-                    var coords = f.geometry.coordinates;
-                    var title = p.name || p.city || p.county || 'Location';
-                    var sub = [p.district, p.county, p.state, p.country].filter(Boolean).join(', ');
-                    var div = document.createElement('div');
-                    div.className = 'suggestion-item';
-                    div.innerHTML = '<strong>' + title + '</strong>' + (sub ? '<span class="suggestion-sub">' + sub + '</span>' : '');
-                    div.onclick = function() {{
-                      map.setView([coords[1], coords[0]], 15);
-                      updateCoords();
-                      inputEl.value = title + (p.state ? ', ' + p.state : '');
-                      suggBox.style.display = 'none';
-                    }};
-                    suggBox.appendChild(div);
-                  }});
-                  suggBox.style.display = 'block';
-                }} else {{
-                  suggBox.style.display = 'none';
-                }}
-              }} catch (e) {{
-                suggBox.style.display = 'none';
-              }}
-            }}
-
-            async function searchPlace() {{
-              var q = inputEl.value.trim();
-              if (!q) return;
-              suggBox.style.display = 'none';
-              try {{
-                var res = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=1&lang=en');
-                var data = await res.json();
-                if (data.features && data.features.length > 0) {{
-                  var c = data.features[0].geometry.coordinates;
-                  map.setView([c[1], c[0]], 15);
-                  updateCoords();
-                  return;
-                }}
-                var res2 = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=1&language=en&format=json');
-                var data2 = await res2.json();
-                if (data2.results && data2.results.length > 0) {{
-                  var r = data2.results[0];
-                  map.setView([r.latitude, r.longitude], 14);
-                  updateCoords();
-                }} else {{
-                  alert('Place not found. Try adding the district or state name.');
-                }}
-              }} catch (e) {{
-                alert('Search error. Please try again.');
-              }}
-            }}
-
-            inputEl.addEventListener('keydown', function(e) {{
-              if (e.key === 'Enter') searchPlace();
-            }});
-            map.on('click', function() {{ suggBox.style.display = 'none'; }});
-          </script>
-        </body>
-        </html>
-        """
-        components.html(map_html, height=440)
+        if map_output and map_output.get("last_clicked"):
+            clicked_lat = float(map_output["last_clicked"]["lat"])
+            clicked_lon = float(map_output["last_clicked"]["lng"])
+            if round(clicked_lat, 5) != round(st.session_state.map_lat, 5) or round(clicked_lon, 5) != round(st.session_state.map_lon, 5):
+                st.session_state.map_lat = clicked_lat
+                st.session_state.map_lon = clicked_lon
+                st.rerun()
 
         col_lat, col_lon, col_btn = st.columns([1.2, 1.2, 1.2])
         with col_lat:
-            new_lat = st.number_input("Latitude", value=float(start_lat), format="%.5f", key="confirm_lat_input")
+            new_lat = st.number_input("Latitude", value=float(st.session_state.map_lat), format="%.5f")
         with col_lon:
-            new_lon = st.number_input("Longitude", value=float(start_lon), format="%.5f", key="confirm_lon_input")
+            new_lon = st.number_input("Longitude", value=float(st.session_state.map_lon), format="%.5f")
         with col_btn:
             st.write("")
             st.write("")
