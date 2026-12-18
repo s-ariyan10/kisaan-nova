@@ -10,6 +10,7 @@ from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
 from streamlit_js_eval import get_geolocation
 from google import genai
+from google.genai import types
 
 st.set_page_config(
     page_title="Smart Crop Advisor",
@@ -887,29 +888,31 @@ def ask_farm_ai(question, context_summary, lang, chat_history):
     try:
         client = genai.Client(api_key=api_key)
         history_text = "\n".join(
-            [f"{m['role'].title()}: {m['content']}" for m in chat_history[-6:]]
+            [f"{m['role'].title()}: {m['content']}" for m in chat_history[-4:]]
         )
         prompt = f"""You are a helpful, practical agricultural advisor for Indian farmers.
 Reply in the user's selected language: {lang}.
-Keep answers clear, concise, and actionable. Use bullet points when helpful.
-Do not give unsafe chemical dosages; always remind farmers to verify local regulations if prescribing pesticides.
+Keep answers short, clear, and actionable (3–5 bullet points max).
+Do not give unsafe chemical dosages.
 
-Current Farmland Context:
+Farmland Context:
 {context_summary}
 
-Recent Conversation:
+Recent Chat:
 {history_text}
 
-Farmer's Question: {question}"""
+Question: {question}"""
 
-        interaction = client.interactions.create(
-            model="gemini-4-hydrogen",
-            input=prompt,
-            generation_config={"thinking_level": "low"},
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                thinking_config=types.ThinkingConfig(thinking_budget=0)
+            ),
         )
-        return interaction.output_text
+        return response.text
     except Exception as e:
-        return f"⚠️ Could not reach AI Assistant: {e}"
+        return f"⚠️ Error: {e}"
 
 # ---------------- MAIN-PAGE CONTROLS (Mobile-Friendly, Map on Top) ----------------
 lang_col, _ = st.columns([1.2, 2.8])
