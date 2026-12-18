@@ -652,7 +652,6 @@ def search_places_photon(searchterm: str):
                     continue
                 place_id = pred.get("placeId")
                 text = pred.get("text", {}).get("text", q)
-                # Fetch exact lat/lng for this suggestion
                 det_res = requests.get(
                     f"https://places.googleapis.com/v1/places/{place_id}",
                     headers={
@@ -727,6 +726,7 @@ def search_places_photon(searchterm: str):
             pass
 
     return results
+
 @st.cache_data(ttl=86400)
 def _fetch_reverse_geocode(lat, lon):
     try:
@@ -1035,6 +1035,10 @@ st.caption(T["caption"])
 if "map_lat" not in st.session_state:
     st.session_state.map_lat = 22.44
     st.session_state.map_lon = 88.43
+if "map_zoom" not in st.session_state:
+    st.session_state.map_zoom = 16
+if "last_search_result" not in st.session_state:
+    st.session_state.last_search_result = None
 if "show_map" not in st.session_state:
     st.session_state.show_map = False
 if "analyzed" not in st.session_state:
@@ -1073,23 +1077,28 @@ if loc_mode == "🗺️ Pick Location on Map":
         st.subheader("🗺️ Search or Pick Your Location")
         st.caption("Type 3+ letters for live suggestions, or click the map to move the red pin — coordinates update automatically.")
 
-        # Live autocomplete search bar (Photon -> Nominatim -> Open-Meteo fallback)
+        # Live autocomplete search bar
         selected_place = st_searchbox(
             search_places_photon,
             placeholder="Search village, landmark, road, or city...",
             debounce=300,
             key="rapido_place_search",
         )
-        if selected_place:
+
+        # Only jump when the user picks a *NEW* search result (prevents fighting map clicks)
+        if selected_place and selected_place != st.session_state.get("last_search_result"):
             p_lat, p_lon, p_title = selected_place
-            if (round(p_lat, 5), round(p_lon, 5)) != (round(st.session_state.map_lat, 5), round(st.session_state.map_lon, 5)):
-                st.session_state.map_lat = p_lat
-                st.session_state.map_lon = p_lon
-                st.rerun()
+            st.session_state.last_search_result = selected_place
+            st.session_state.map_lat = float(p_lat)
+            st.session_state.map_lon = float(p_lon)
+            st.session_state.map_zoom = 16
+            st.rerun()
+
+        current_zoom = st.session_state.get("map_zoom", 16)
 
         m = folium.Map(
             location=[st.session_state.map_lat, st.session_state.map_lon],
-            zoom_start=16,
+            zoom_start=current_zoom,
             max_zoom=20,
             tiles=None,
         )
@@ -1124,18 +1133,25 @@ if loc_mode == "🗺️ Pick Location on Map":
             m,
             height=440,
             use_container_width=True,
-            returned_objects=["last_clicked"],
+            returned_objects=["last_clicked", "zoom"],
             key="crop_map",
         )
 
-        # Move the red pin & update coordinates automatically when clicked
-        if map_output and map_output.get("last_clicked"):
-            clicked_lat = float(map_output["last_clicked"]["lat"])
-            clicked_lon = float(map_output["last_clicked"]["lng"])
-            if round(clicked_lat, 5) != round(st.session_state.map_lat, 5) or round(clicked_lon, 5) != round(st.session_state.map_lon, 5):
-                st.session_state.map_lat = clicked_lat
-                st.session_state.map_lon = clicked_lon
-                st.rerun()
+        # Keep zoom level & move the red pin cleanly on click
+        if map_output:
+            if map_output.get("zoom"):
+                st.session_state.map_zoom = map_output["zoom"]
+
+            if map_output.get("last_clicked"):
+                clicked_lat = float(map_output["last_clicked"]["lat"])
+                clicked_lon = float(map_output["last_clicked"]["lng"])
+                if (
+                    round(clicked_lat, 5) != round(st.session_state.map_lat, 5)
+                    or round(clicked_lon, 5) != round(st.session_state.map_lon, 5)
+                ):
+                    st.session_state.map_lat = clicked_lat
+                    st.session_state.map_lon = clicked_lon
+                    st.rerun()
 
         col_lat, col_lon, col_btn = st.columns([1.2, 1.2, 1.2])
         with col_lat:
